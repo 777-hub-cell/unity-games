@@ -51,7 +51,7 @@ namespace Coast
         {
             suspension.SetParent(root,false);
             finish=new Material(Resources.Load<Shader>("Coachwork"));
-            finish.SetTexture("_Coat",Resources.Load<Texture2D>("Coat"));
+            finish.SetTexture("_Coat",RaceTextures.Get("Coat"));
             Paint(paint);
             var glass=new Material(finish){renderQueue=3000};
             glass.SetFloat("_Write",0);

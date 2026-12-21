@@ -38,7 +38,13 @@ public class RaceChecks
             Assert.NotNull(shader,n);
             Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader),n);
         }
-        foreach(var n in new[]{"Tarmac","Grass","Rock","Sunset","Coat"})Assert.NotNull(Resources.Load<Texture2D>(n),n);
+        foreach(var n in new[]{"Tarmac","Grass","Rock","Sunset","Coat"}){
+            var texture=RaceTextures.Get(n);
+            Assert.NotNull(texture,n);
+            Assert.GreaterOrEqual(texture.width,512,n);
+            Assert.Greater(texture.mipmapCount,1,n);
+            Assert.IsFalse(texture.isReadable,n);
+        }
         Assert.NotNull(Resources.Load<Font>("Barlow"));
     }
     [Test] public void BrakesStopAndSteeringChangesLane()

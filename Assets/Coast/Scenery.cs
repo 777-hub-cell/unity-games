@@ -52,7 +52,7 @@ namespace Coast
             route=track;
             mat=new Material(Resources.Load<Shader>("Coastline"));
             foreach(string n in new[]{"Tarmac","Rock","Grass","Sunset"})
-                mat.SetTexture("_"+n,Resources.Load<Texture2D>(n));
+                mat.SetTexture("_"+n,RaceTextures.Get(n));
             // Camera follows inside this cube. The sky uses the direction per pixel.
             for(int j=0;j<4;j++){
                 Vector3 a=Quaternion.Euler(0,j*90,0)*new Vector3(-900,0,900);
