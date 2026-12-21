@@ -1,0 +1,66 @@
+Shader "Coast/Coastline"
+{
+ Properties
+ {
+    _Tarmac("Asphalt",2D)="gray"{}
+    _Rock("Rock",2D)="gray"{}
+    _Grass("Grass",2D)="gray"{}
+    _Sunset("Sunset",2D)="gray"{}
+ }
+ SubShader
+ {
+    Tags { "RenderPipeline"="UniversalPipeline" }
+    Pass
+    {
+        Cull Off
+        HLSLPROGRAM
+        #pragma vertex Vert
+        #pragma fragment Frag
+        #pragma target 3.0
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        TEXTURE2D(_Tarmac); SAMPLER(sampler_Tarmac);
+        TEXTURE2D(_Rock); SAMPLER(sampler_Rock);
+        TEXTURE2D(_Grass); SAMPLER(sampler_Grass);
+        TEXTURE2D(_Sunset); SAMPLER(sampler_Sunset);
+        struct V {float4 pos:POSITION; float3 uv:TEXCOORD0;half4 col:COLOR;};
+        struct F {float4 pos:SV_POSITION; float3 dir:TEXCOORD0; float3 uv:TEXCOORD1;half4 col:COLOR;};
+        F Vert(V v){
+            F o;
+            float3 world=TransformObjectToWorld(v.pos.xyz);
+            o.dir=world-_WorldSpaceCameraPos.xyz;
+            o.pos=TransformWorldToHClip(world);
+            o.uv=v.uv; o.col=v.col;
+            return o;
+        }
+        half4 Frag(F i):SV_Target{
+            float3 d=normalize(i.dir);
+            half3 c=i.col.rgb*i.col.rgb;
+            float kind=i.uv.z;
+            float2 uv=i.uv.xy;
+            if(kind>4.5){
+                float2 pano=float2(.5+atan2(d.x,d.z)*.159155,.5+asin(clamp(d.y,-1.,1.))*.31831);
+                return half4(SAMPLE_TEXTURE2D_LOD(_Sunset,sampler_Sunset,pano,0).rgb,1);
+            }
+            if(kind>3.5){
+                half ripple=SAMPLE_TEXTURE2D(_Tarmac,sampler_Tarmac,uv*float2(.07,.6)+_Time.x*.32).r;
+                c+=half3(1,.68,.32)*pow(saturate(dot(d,normalize(float3(.59,0,.81)))),85)*(.3+2*ripple)+ripple*.28;
+            }else if(kind>2.5){
+                c*=SAMPLE_TEXTURE2D(_Rock,sampler_Rock,uv).rgb*2.8;
+            }else if(kind>1.5){
+                c*=SAMPLE_TEXTURE2D(_Grass,sampler_Grass,uv).rgb*3;
+            }else if(kind>.5){
+                half3 a=SAMPLE_TEXTURE2D(_Tarmac,sampler_Tarmac,uv*.25).rgb;
+                half3 b=SAMPLE_TEXTURE2D(_Tarmac,sampler_Tarmac,uv*.064).rgb;
+                half wear=smoothstep(0,.45,abs(abs(uv.x)-3.2));
+                half spec=pow(saturate(dot(d,normalize(float3(.58,-.12,.81)))),37);
+                c=c*(.52*a+.27*b+.012)*(.81+.19*wear);
+                c+=half3(.98,.61,.4)*spec*(.037+.45*b)*saturate(1+d.y);
+            }
+            float dist=length(i.dir);
+            half haze=1-exp2(-.0026*max(0.,dist-22));
+            return half4(lerp(c,half3(.55,.56,.64),haze),1);
+        }
+        ENDHLSL
+    }
+ }
+}

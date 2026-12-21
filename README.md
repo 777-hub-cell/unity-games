@@ -1,20 +1,17 @@
-# Unity Games
+# Apex Coast
 
-Unity 6000.7.1f1 · Universal Render Pipeline · Android ARM64 · IL2CPP
+Unity 6.7 Android ARM64 driving prototype. Choose a paint colour, drag the car to look around and select Circuit, Sprint or Time Trial. The two-lap circuit is the default. The player uses the same car mesh in the garage and in races. Rivals have a lower polygon budget.
 
-## Test the first APK
+## Driving
 
-Launch the app in landscape. A ring of twelve pieces should rotate around a gold sphere. Tap once to reverse it, then tap again to restore its direction. The bottom line shows the app version and graphics API. This scene checks startup, rendering and touch input before gameplay assets are added.
+Hold GAS on the right. Tap the left or right arrow to change lines and brake before tight bends. With assist on, steering helps follow the road. DRIFT reduces grip while steering. Tap CHASE to cycle through the cockpit and wide camera. II pauses. Finishing earns credits for engine and tyre upgrades. Personal bests and purchases are local.
+
+In the editor use Enter, WASD or arrow keys, Space to drift, C for the camera and Escape to pause.
 
 ## Build
 
-Open the repository root with the editor version in `ProjectSettings/ProjectVersion.txt` and Android Build Support, including the SDK, NDK and OpenJDK. Switch the active platform to Android. Run the Edit Mode tests in Test Runner and select **Build → Android test APK**. The output is `Builds/UnityGames.apk`.
+Open the root in Unity 6000.7 with Android Build Support, SDK, NDK and OpenJDK. Switch to Android, run Edit Mode tests and choose Build → Android test APK. Unity Build Automation uses the root project on main and the Android APK configuration. Debug signing is for device tests.
 
-For a licensed command-line editor on Linux or macOS, set `UNITY_EDITOR` to the editor executable and run from this directory.
+The route is a 1.75 km closed spline. The planar handling model uses grip-limited yaw, slip and drag. Pitch and roll are visual. Audio is synthesized. The landscape and buildings use procedural geometry. Reflections use a fixed environment map. Phone rendering will differ from a path-traced Blender studio render.
 
-```sh
-"$UNITY_EDITOR" -batchmode -nographics -projectPath "$PWD" -buildTarget Android -runTests -testPlatform EditMode -testResults "$PWD/Logs/editmode.xml" -logFile -
-"$UNITY_EDITOR" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod AndroidApk.Build -logFile -
-```
-
-Unity Build Automation can use its standard Android builder with branch `main`, the project at the repository root, APK output, and debug signing for test installations. Keep signing credentials outside Git. This repository is public.
+See [CREDITS.md](CREDITS.md) for the car, environment maps, font and terms.
