@@ -1,0 +1,31 @@
+# Local Unity files
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild*/
+/[Ll]ogs/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.user
+.DS_Store
+
+# Android outputs and credentials
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+local.properties
+keystore.properties
+.env
+.env.*
+*.ulf
+*.alf
