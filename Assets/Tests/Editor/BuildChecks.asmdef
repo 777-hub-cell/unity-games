@@ -1,0 +1,5 @@
+{
+  "name": "UnityGames.BuildChecks",
+  "optionalUnityReferences": ["TestAssemblies"],
+  "includePlatforms": ["Editor"]
+}
