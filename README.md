@@ -4,7 +4,10 @@ Unity 6.7 Android ARM64 driving prototype. Choose a paint colour, drag the car t
 
 ## Driving
 
-Hold GAS on the right. Tap the left or right arrow to change lines and brake before tight bends. With assist on, steering helps follow the road. DRIFT reduces grip while steering. Tap CHASE to cycle through the cockpit and wide camera. II pauses. Finishing earns credits for engine and tyre upgrades. Personal bests and purchases are local.
+Version 0.3 defaults to a forward camera just ahead of the bumper. Tap the camera name to cycle through the four views. Open Settings in the garage or pause menu for buttons, a virtual stick or accelerometer steering. Hold the phone naturally and set neutral before using tilt. The direction can be inverted. Steering assistance, brake assistance, sensitivity, automatic acceleration, pad size and position are saved locally.
+
+
+Hold GAS on the right. Tap the left or right arrow to change lines and brake before tight bends. With assist on, steering helps follow the road. DRIFT reduces grip while steering. Tap BUMPER to switch to chase. II pauses. Finishing earns credits for engine and tyre upgrades. Personal bests and purchases are local.
 
 In the editor use Enter, WASD or arrow keys, Space to drift, C for the camera and Escape to pause.
 
@@ -12,6 +15,6 @@ In the editor use Enter, WASD or arrow keys, Space to drift, C for the camera an
 
 Open the root in Unity 6000.7 with Android Build Support, SDK, NDK and OpenJDK. Switch to Android, run Edit Mode tests and choose Build → Android test APK. Unity Build Automation uses the root project on main and the Android APK configuration. Debug signing is for device tests.
 
-The route is a 1.75 km closed spline. The planar handling model uses grip-limited yaw, slip and drag. Pitch and roll are visual. Audio is synthesized. The landscape and buildings use procedural geometry. Reflections use a fixed environment map. Phone rendering will differ from a path-traced Blender studio render.
+The route is a 1.75 km closed spline. Drivers share a planar grip model with contact impulses, impact yaw and tangential rail sliding. Pitch and roll are visual. Audio is synthesized. The landscape and villas use procedural geometry, crossed foliage and directional shadows. Reflections use a fixed environment map. Phone rendering will differ from a path-traced Blender studio render.
 
 See [CREDITS.md](CREDITS.md) for the car, environment maps, font and terms.

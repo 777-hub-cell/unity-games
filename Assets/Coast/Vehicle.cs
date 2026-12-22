@@ -59,6 +59,9 @@ namespace Coast
                 bool wheel=k>=1&&k<=4;
                 var t=Display(kit.parts[k],wheel?root:suspension,k==5?glass:finish);
                 t.localPosition=kit.pivots[k];
+                var renderer=t.GetComponent<MeshRenderer>();
+                renderer.receiveShadows=true;
+                if(k!=5)renderer.shadowCastingMode=ShadowCastingMode.On;
                 if(wheel) wheels[k-1]=t;
             }
             var shade=new Mesh{name="Underbody"};
@@ -78,7 +81,7 @@ namespace Coast
         public void Paint(Color tint)=>finish.SetColor("_Paint",tint);
         public void Sync(Route road,Driver car)
         {
-            float angle=(float)(road.Heading(car.distance)+car.angle+car.slip)*Mathf.Rad2Deg;
+            float angle=(float)(road.Heading(car.distance)+car.angle+car.slip+car.rotation)*Mathf.Rad2Deg;
             root.SetPositionAndRotation(Scenery.At(road,car.distance,(float)car.lane,0),Quaternion.Euler(0,angle,0));
             suspension.localRotation=Quaternion.Euler((float)car.pitch,0,(float)car.roll);
             finish.SetFloat("_Brake",(float)car.brake);

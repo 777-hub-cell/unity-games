@@ -33,12 +33,12 @@ public class RaceChecks
             Assert.Greater(kit.pivots[4].z-kit.pivots[1].z,2.6f);
             foreach(var part in kit.parts)Object.DestroyImmediate(part);
         }
-        foreach(var n in new[]{"Coastline","Coachwork","Contact"}){
+        foreach(var n in new[]{"Coastline","Coachwork","Contact","Canopy"}){
             var shader=Resources.Load<Shader>(n);
             Assert.NotNull(shader,n);
             Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader),n);
         }
-        foreach(var n in new[]{"Tarmac","Grass","Rock","Sunset","Coat"}){
+        foreach(var n in new[]{"Tarmac","Grass","Rock","Sunset","Coat","Tiles","Stucco","Canopy"}){
             var texture=RaceTextures.Get(n);
             Assert.NotNull(texture,n);
             Assert.GreaterOrEqual(texture.width,512,n);
@@ -54,5 +54,48 @@ public class RaceChecks
         Assert.Greater(race.Player.lane,0);
         for(int j=0;j<160;j++)race.Step(1d/60,0,0,1,false);
         Assert.AreEqual(0,race.Player.speed);
+    }
+    [TestCase(-1)]
+    [TestCase(1)]
+    public void ChangeLaneAtNinetyKmh(int sign)
+    {
+        var race=new Race(new Route(),RaceType.TimeTrial);
+        race.Player.speed=25;
+        for(int i=0;i<60;i++)race.Step(1d/60,i<24?sign:0,0,0,false);
+        Assert.Greater(sign*race.Player.lane,2.5);
+        Assert.Less(sign*race.Player.lane,4.6);
+    }
+    [Test] public void StickDeadZoneAndTravel()
+    {
+        Assert.AreEqual(0,Race.Axis(.03,.07,1));
+        Assert.AreEqual(-1,Race.Axis(-1,.07,1));
+        Assert.AreEqual(1,Race.Axis(1,.07,1));
+        Assert.Greater(Race.Axis(.75,.07,1),Race.Axis(.4,.07,1));
+    }
+    [Test] public void RailScrapePreservesForwardMotion()
+    {
+        var r=new Race(new Route(),RaceType.TimeTrial);
+        r.Player.speed=30;r.Player.angle=.12;r.Player.lane=8.19;
+        r.Step(1d/60,0,0,0,false);
+        Assert.That(r.Player.lane,Is.InRange(8d,8.201));
+        Assert.Greater(r.Player.speed,27);
+        Assert.Greater(r.Player.distance,0);
+        Assert.LessOrEqual(r.Player.angle,0);
+    }
+    [TestCase(0,false)]
+    [TestCase(.65,true)]
+    public void ImpactDependsOnContactPoint(double offset,bool spins)
+    {
+        var r=new Race(new Route(),RaceType.Circuit);
+        var a=r.Player;var b=r.cars[1];
+        a.lane=offset;b.lane=0;a.distance=56;b.distance=60.5;a.speed=38;b.speed=21;
+        double peak=0;
+        for(int i=0;i<130;i++){
+            double previous=a.distance;r.Step(1d/60,0,1,0,false);
+            Assert.GreaterOrEqual(a.distance,previous);
+            peak=System.Math.Max(peak,System.Math.Abs(b.rotation));
+        }
+        if(spins)Assert.Greater(peak,1);
+        else Assert.Less(peak,.2);
     }
 }

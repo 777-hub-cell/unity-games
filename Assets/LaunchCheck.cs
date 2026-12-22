@@ -6,7 +6,7 @@ using static UnityEngine.Mathf;
 [RequireComponent(typeof(Camera))]
 public sealed class LaunchCheck : MonoBehaviour
 {
-    enum View { Garage,Grid,Driving,Paused,Result,Credits }
+    enum View { Garage,Grid,Driving,Paused,Result,Credits,Options }
     View view,previous;
     Camera lens;
     Scenery world;
@@ -32,7 +32,7 @@ public sealed class LaunchCheck : MonoBehaviour
         fog=new Color32(194,205,217,255),ink=new Color32(7,13,20,232),clear=new Color32(13,20,29,153);
     readonly string[] names={"CIRCUIT","SPRINT","TIME TRIAL"};
     readonly string[] descriptions={"2 LAPS    /    3.50 KM","POINT TO POINT    /    1.10 KM","SOLO    /    1.75 KM"};
-    readonly string[] views={"CHASE","COCKPIT","WIDE"};
+    readonly string[] views={"BUMPER","CHASE","COCKPIT","WIDE"};
     string BestKey=>"Best"+(int)mode;
     void Awake()
     {
@@ -49,7 +49,7 @@ public sealed class LaunchCheck : MonoBehaviour
         paint=Clamp(PlayerPrefs.GetInt("Paint"),0,palette.Length-1);
         credits=PlayerPrefs.GetInt("Credits"); tune=Clamp(PlayerPrefs.GetInt("Tune"),0,3);
         muted=PlayerPrefs.GetInt("Mute")==1;assisted=PlayerPrefs.GetInt("Guide",1)==1;
-        course=new Route(); world=new Scenery(course);
+        LoadControls();course=new Route(); world=new Scenery(course);
         cars=new Vehicle[4];
         cars[0]=new Vehicle(new CarKit("Italia"),palette[paint]);
         var rival=new CarKit("Rival");
@@ -59,7 +59,7 @@ public sealed class LaunchCheck : MonoBehaviour
     }
     void Save()
     {
-        PlayerPrefs.SetInt("Paint",paint);PlayerPrefs.SetInt("Credits",credits);
+        SaveControls();PlayerPrefs.SetInt("Paint",paint);PlayerPrefs.SetInt("Credits",credits);
         PlayerPrefs.SetInt("Tune",tune);PlayerPrefs.SetInt("Guide",assisted?1:0);
         PlayerPrefs.SetInt("Mute",muted?1:0);PlayerPrefs.Save();
     }
@@ -74,7 +74,7 @@ public sealed class LaunchCheck : MonoBehaviour
     void StartRace(){
         Save();
         race=new Race(course,mode){assist=assisted,tune=tune};
-        view=View.Grid; countdown=3; steps=0;record=false;
+        SetupDriving();view=View.Grid; countdown=3; steps=0;record=false;
         world.sprintGate.SetActive(mode==RaceType.Sprint);
         for(int i=0;i<4;i++){
             cars[i].root.gameObject.SetActive(i<race.cars.Length);
@@ -91,6 +91,7 @@ public sealed class LaunchCheck : MonoBehaviour
         Save();
     }
     void Pause(){
+        if(view==View.Options){ApplyOptions();return;}
         if(view==View.Grid||view==View.Driving){previous=view;view=View.Paused;}
         else if(view==View.Paused)view=previous;
         else if(view==View.Credits||view==View.Result)Garage();
@@ -103,6 +104,8 @@ public sealed class LaunchCheck : MonoBehaviour
         scale=Max(.1f,Min(safe.height/H,safe.width/1200));
         width=safe.width/scale;
         if(Input.GetKeyDown(KeyCode.Escape))Pause();
+        if(scheme==Scheme.Tilt)
+            tilt=Lerp(tilt,(float)Race.Axis((Input.acceleration.x-neutral)*(flipTilt?-2.45:2.45),.07,1),1-Exp(-18*Time.unscaledDeltaTime));
         if(view==View.Garage){
             if(Input.GetKeyDown(KeyCode.Return))StartRace();
             var p=Local(Input.mousePosition);
@@ -118,7 +121,7 @@ public sealed class LaunchCheck : MonoBehaviour
             if(!Input.GetMouseButton(0))orbiting=false;
         }
         if(view==View.Grid||view==View.Driving){
-            if(Input.GetKeyDown(KeyCode.C))cameraMode=(cameraMode+1)%3;
+            if(Input.GetKeyDown(KeyCode.C))CameraNext();
             ReadInput();
             if(view==View.Grid){
                 countdown-=Time.deltaTime;
@@ -144,53 +147,192 @@ public sealed class LaunchCheck : MonoBehaviour
         engine.Set(race.Player,!muted&&(view==View.Driving||view==View.Grid));
     }
     Vector2 Local(Vector2 p)=>new Vector2((p.x-safe.x)/scale,(safe.center.y-p.y)/scale+H/2);
-    Rect Left=>new Rect(28,527,146,144);
-    Rect Right=>new Rect(186,527,146,144);
-    Rect Gas=>new Rect(width-155,479,126,192);
-    Rect Brake=>new Rect(width-303,534,133,137);
-    Rect Slide=>new Rect(width-295,430,115,83);
+    enum Scheme { Buttons,Stick,Tilt }
+    Scheme scheme;
+    View returnView;
+    bool autoGas,brakingAid,flipTilt;
+    float response,guideSize,padScale,inset,lift,neutral,tilt;
+    int stickId=-1,lastCamera=-1;
+    Vector2 stickBase;
+    float cameraYaw,cameraPitch;
+    Texture2D circle;
+    readonly string[] layouts={"BUTTONS","JOYSTICK","TILT"};
+    void LoadControls(){
+        scheme=(Scheme)Clamp(PlayerPrefs.GetInt("Scheme"),0,2);
+        if(scheme==Scheme.Tilt&&!SystemInfo.supportsAccelerometer)scheme=Scheme.Buttons;
+        cameraMode=Clamp(PlayerPrefs.GetInt("View03"),0,3);
+        response=Clamp(PlayerPrefs.GetFloat("Response",1),.65f,1.5f);
+        guideSize=Clamp01(PlayerPrefs.GetFloat("Stability",assisted?.7f:0));
+        padScale=Clamp(PlayerPrefs.GetFloat("PadSize",1),.8f,1.25f);
+        inset=Clamp(PlayerPrefs.GetFloat("Inset",24),4,110);
+        lift=Clamp(PlayerPrefs.GetFloat("Lift",30),4,120);
+        autoGas=PlayerPrefs.GetInt("Cruise")==1;
+        brakingAid=PlayerPrefs.GetInt("BrakeAid",1)==1;
+        flipTilt=PlayerPrefs.GetInt("Invert")==1;
+        neutral=PlayerPrefs.GetFloat("Level");
+        circle=new Texture2D(96,96,TextureFormat.RGBA32,true);
+        for(int y=0;y<96;y++)for(int x=0;x<96;x++)
+            circle.SetPixel(x,y,new Color(1,1,1,Clamp01(47.5f-Vector2.Distance(new Vector2(x,y),Vector2.one*47.5f))));
+        circle.Apply();
+    }
+    void SaveControls(){
+        PlayerPrefs.SetInt("Scheme",(int)scheme);PlayerPrefs.SetInt("View03",cameraMode);
+        PlayerPrefs.SetFloat("Response",response);PlayerPrefs.SetFloat("Stability",guideSize);
+        PlayerPrefs.SetFloat("PadSize",padScale);PlayerPrefs.SetFloat("Inset",inset);PlayerPrefs.SetFloat("Lift",lift);
+        PlayerPrefs.SetInt("Cruise",autoGas?1:0);PlayerPrefs.SetInt("BrakeAid",brakingAid?1:0);
+        PlayerPrefs.SetInt("Invert",flipTilt?1:0);PlayerPrefs.SetFloat("Level",neutral);
+    }
+    void SetupDriving(){
+        race.assist=guideSize>0;race.aid=guideSize;race.sensitivity=response;race.brakeHelp=brakingAid;
+        stickId=-1;steering=0;lastCamera=-1;
+    }
+    void Settings(){
+        returnView=view;view=View.Options;stickId=-1;
+    }
+    void ApplyOptions(){
+        view=returnView;assisted=guideSize>0;SetupDriving();Save();
+    }
+    void CameraNext(){
+        cameraMode=(cameraMode+1)%4;
+        PlayerPrefs.SetInt("View03",cameraMode);
+    }
+    Rect Pad(float x,float y,float w,float h,bool right=false){
+        return new Rect(right?width-inset-(x+w)*padScale:inset+x*padScale,
+            H-lift-(y+h)*padScale,w*padScale,h*padScale);
+    }
+    Rect Left=>Pad(0,0,154,154);
+    Rect Right=>Pad(164,0,154,154);
+    Rect Gas=>Pad(0,0,143,204,true);
+    Rect Brake=>Pad(158,0,138,143,true);
+    Rect Slide=>Pad(158,156,138,86,true);
+    Vector2 StickHome=>Pad(0,0,274,195).center;
     void ReadInput(){
         steering=(Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?-1:0)+(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0);
-        gas=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow)?1:0;
+        gas=autoGas||Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow)?1:0;
         brake=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow)?1:0;
         sliding=Input.GetKey(KeyCode.Space);
-        void Finger(Vector2 p){
-            if(Left.Contains(p))steering=-1;
-            if(Right.Contains(p))steering=1;
-            if(Gas.Contains(p))gas=1;
-            if(Brake.Contains(p))brake=1;
-            if(Slide.Contains(p))sliding=true;
+        if(scheme==Scheme.Tilt&&steering==0)steering=tilt;
+        bool active=false;
+        void Finger(Vector2 p,int id,bool began){
+            if(scheme==Scheme.Stick){
+                if(began&&stickId==-1&&p.x<width*.47f&&p.y>H*.47f){
+                    stickId=id;
+                    stickBase=Vector2.Distance(p,StickHome)<105*padScale?StickHome:p;
+                    stickBase.x=Clamp(stickBase.x,92*padScale,width*.44f);
+                    stickBase.y=Clamp(stickBase.y,365,H-90*padScale);
+                }
+                if(stickId==id){
+                    active=true;
+                    steering=(float)Race.Axis((p.x-stickBase.x)/(89*padScale),.045,1);
+                    return;
+                }
+            }else if(scheme==Scheme.Buttons&&p.y>=Left.y-28&&p.x>=Left.x-24&&p.x<Right.xMax+25){
+                steering=p.x<Left.xMax+5?-1:1;
+            }
+            if(p.x>=Gas.x-7&&p.y>=Gas.y-22)gas=1;
+            else if(p.x>=Brake.x-20&&p.y>=Brake.y-8)brake=1;
+            else if(Slide.Contains(p))sliding=true;
         }
-        if(Input.touchCount==0&&Input.GetMouseButton(0))Finger(Local(Input.mousePosition));
+        if(Input.touchCount==0&&Input.GetMouseButton(0))Finger(Local(Input.mousePosition),-2,Input.GetMouseButtonDown(0));
         for(int i=0;i<Input.touchCount;i++){
             Touch t=Input.GetTouch(i);
-            if(t.phase!=TouchPhase.Canceled&&t.phase!=TouchPhase.Ended)Finger(Local(t.position));
+            if(t.phase!=TouchPhase.Canceled&&t.phase!=TouchPhase.Ended)Finger(Local(t.position),t.fingerId,t.phase==TouchPhase.Began);
         }
+        if(!active)stickId=-1;
         if(brake>0)gas=0;
+    }
+    void DriveCamera(Transform root){
+        var c=race.Player;
+        bool bumper=cameraMode==0, cockpit=cameraMode==2,wide=cameraMode==3;
+        float target=(float)(course.Heading(c.distance)+c.angle+c.slip*(bumper?.5:.7)+c.rotation)*Rad2Deg;
+        float pitch=bumper?2.35f+(float)c.pitch*.25f:cockpit?6:0;
+        if(lastCamera!=cameraMode){
+            cameraYaw=target;cameraPitch=pitch;lastCamera=cameraMode;
+        }
+        float dt=Min(.08f,Time.deltaTime);
+        cameraYaw=LerpAngle(cameraYaw,target,1-Exp(-(bumper?19:cockpit?26:10)*dt));
+        cameraPitch=Lerp(cameraPitch,pitch,1-Exp(-9*dt));
+        float pace=SmoothStep(0,1,(float)c.speed/62);
+        if(bumper){
+            // The optical centre stays just forward of the 2.27 m nose.
+            Vector3 sensor=root.position+Vector3.up*1.03f+Quaternion.Euler(0,cameraYaw,0)*Vector3.forward*2.38f;
+            transform.SetPositionAndRotation(sensor,Quaternion.Euler(cameraPitch,cameraYaw,0));
+            lens.fieldOfView=57+6*pace;lens.nearClipPlane=.072f;
+        }else if(cockpit){
+            lens.fieldOfView=68;lens.nearClipPlane=.034f;
+            transform.SetPositionAndRotation(root.TransformPoint(-.32f,1.045f,-.18f),root.rotation*Quaternion.Euler(6,0,0));
+        }else{
+            lens.fieldOfView=(wide?55:47)+8*pace;
+            Vector3 ahead=Quaternion.Euler(0,cameraYaw,0)*Vector3.forward;
+            Vector3 eye=root.position-ahead*(wide?8.7f:6.65f)+Vector3.up*(wide?3.62f:2.22f);
+            transform.position=eye;
+            transform.LookAt(root.position+ahead*5.7f+Vector3.up*(wide?.56f:.79f));
+        }
+    }
+    void SteeringUI(){
+        if(scheme==Scheme.Buttons){
+            Pedal(Left,"<",steering<0,63);Pedal(Right,">",steering>0,63);
+        }else if(scheme==Scheme.Stick){
+            Vector2 o=stickId==-1?StickHome:stickBase;
+            float d=padScale*97;
+            Box(new Rect(o.x-d,o.y-d,d*2,d*2),clear,circle);
+            Box(new Rect(o.x-d,o.y-2,d*2,4),fog);
+            Box(new Rect(o.x+steering*d*.77f-d*.36f,o.y-d*.36f,d*.72f,d*.72f),stickId==-1?milk:ember,circle);
+        }else{
+            var r=Pad(0,0,253,87);
+            Box(r,clear);Text(r,"TILT",22,milk);
+            Box(new Rect(r.center.x+steering*r.width*.45f-6,r.yMax-14,12,12),ember,circle);
+        }
+        Pedal(Gas,autoGas?"AUTO":"GAS",gas>0,34);Pedal(Brake,"BRAKE",brake>0,28);Pedal(Slide,"DRIFT",sliding,23);
+    }
+    void Adjust(float x,float y,string title,ref float value,float min,float max,float delta,bool percent=true){
+        LeftText(x,y,226,60,title,23,fog);
+        if(Button(new Rect(x+231,y,60,60),"-",false,37))value=Max(min,value-delta);
+        if(Button(new Rect(x+402,y,60,60),"+",false,33))value=Min(max,value+delta);
+        if(value<.001f)value=0;
+        Text(new Rect(x+292,y,108,60),percent?RoundToInt(value*100)+"%":RoundToInt(value).ToString(),25,milk);
+    }
+    void OptionsPanel(){
+        Box(new Rect(-400,-200,width+800,H+400),new Color(.027f,.043f,.063f,.97f));
+        float x=width/2-514, b=x+557;
+        LeftText(x,17,500,72,"DRIVING SETTINGS",46,milk);
+        if(Button(new Rect(b+230,23,232,62),"DONE",true,29))ApplyOptions();
+        for(int i=0;i<3;i++){
+            if(Button(new Rect(x+344*i,108,331,70),layouts[i],(int)scheme==i,29)
+                &&(i!=2||SystemInfo.supportsAccelerometer))scheme=(Scheme)i;
+        }
+        Adjust(x,213,"SENSITIVITY",ref response,.65f,1.5f,.05f);
+        Adjust(x,290,"STEERING ASSIST",ref guideSize,0,1,.1f);
+        Adjust(b,213,"BUTTON SIZE",ref padScale,.8f,1.25f,.05f);
+        Adjust(b,290,"SIDE INSET",ref inset,4,110,10,false);
+        Adjust(b,367,"RAISE CONTROLS",ref lift,4,120,10,false);
+        if(Button(new Rect(x,367,226,60),autoGas?"AUTO GAS    ON":"AUTO GAS    OFF",autoGas,21))autoGas=!autoGas;
+        if(Button(new Rect(x+236,367,226,60),brakingAid?"BRAKE ASSIST    ON":"BRAKE ASSIST    OFF",brakingAid,21))brakingAid=!brakingAid;
+        if(Button(new Rect(x,449,462,60),"CAMERA     /     "+views[cameraMode]))CameraNext();
+        if(Button(new Rect(b,449,462,60),muted?"SOUND    OFF":"SOUND    ON"))muted=!muted;
+        if(scheme==Scheme.Tilt){
+            if(Button(new Rect(x,545,227,60),"SET NEUTRAL"))neutral=Input.acceleration.x;
+            if(Button(new Rect(x+236,545,226,60),flipTilt?"INVERTED":"INVERT",flipTilt))flipTilt=!flipTilt;
+            Box(new Rect(b,571,462,6),fog);
+            Box(new Rect(b+215+tilt*213,558,32,32),ember,circle);
+            LeftText(x,622,1010,56,"Hold the phone at your normal driving angle, then tap SET NEUTRAL.",23,milk);
+        }else{
+            LeftText(x,537,1020,56,scheme==Scheme.Stick?"Drag horizontally on the lower left. A wider movement increases steering.":"Hold an arrow to turn, or tap briefly to make a small correction.",26,milk);
+            LeftText(x,605,1020,56,!SystemInfo.supportsAccelerometer?"Tilt unavailable on this device.":"Set steering assist to 0% for manual steering. Brake assist slows the car into bends.",23,fog);
+        }
     }
     void LateUpdate(){
         var root=cars[0].root;
         Vector3 center=root.position;
         lens.nearClipPlane=.08f;
-        if(view==View.Garage||view==View.Credits||view==View.Result){
+        if(view==View.Garage||view==View.Credits||view==View.Result||(view==View.Options&&returnView==View.Garage)){
             float theta=view==View.Result?142+yaw*.1f:yaw;
             Quaternion orbit=Quaternion.Euler(-elevation,theta,0);
             lens.fieldOfView=31;
             transform.position=center+Vector3.up*.62f+orbit*Vector3.forward*6.85f;
             transform.LookAt(center+Vector3.up*.57f);
             transform.position-=transform.right*(view==View.Result?1.18f:1.01f);
-        }else if(cameraMode==1){
-            lens.fieldOfView=68;lens.nearClipPlane=.034f;
-            transform.SetPositionAndRotation(root.TransformPoint(-.32f,1.045f,-.18f),root.rotation*Quaternion.Euler(6,0,0));
-        }else{
-            bool wide=cameraMode==2;
-            lens.fieldOfView=(wide?55:47)+Min(8,(float)race.Player.speed*.15f);
-            float heading=(float)(course.Heading(race.Player.distance)+race.Player.angle*.77+race.Player.slip*.34)*Rad2Deg;
-            Vector3 ahead=Quaternion.Euler(0,heading,0)*Vector3.forward;
-            Vector3 eye=center-ahead*(wide?8.7f:6.65f)+Vector3.up*(wide?3.62f:2.22f);
-            transform.position=eye;
-            transform.LookAt(center+ahead*5.7f+Vector3.up*(wide?.56f:.79f));
-        }
+        }else DriveCamera(root);
         world.Follow(transform.position);
     }
 
@@ -213,7 +355,8 @@ public sealed class LaunchCheck : MonoBehaviour
         if(label==null)label=new GUIStyle(GUI.skin.label){font=display,padding=new RectOffset(),wordWrap=false,clipping=TextClipping.Clip};
         var saved=GUI.matrix;
         GUI.matrix=Matrix4x4.TRS(new Vector3(safe.x,Screen.height-safe.center.y-scale*H/2,0),Quaternion.identity,new Vector3(scale,scale,1));
-        if(view==View.Garage)GaragePanel();
+        if(view==View.Options)OptionsPanel();
+        else if(view==View.Garage)GaragePanel();
         else if(view==View.Credits)CreditsPanel();
         else if(view==View.Result)Results();
         else if(view==View.Paused){
@@ -221,6 +364,7 @@ public sealed class LaunchCheck : MonoBehaviour
             Text(new Rect(0,140,width,95),"PAUSED",78,milk);
             if(Button(new Rect(width/2-162,265,324,78),"RESUME",true))Pause();
             if(Button(new Rect(width/2-162,354,324,78),"RESTART"))StartRace();
+            if(Button(new Rect(width/2-162,532,324,78),"SETTINGS"))Settings();
             if(Button(new Rect(width/2-162,443,324,78),"GARAGE"))Garage();
         }else RacePanel();
         GUI.matrix=saved;
@@ -231,7 +375,7 @@ public sealed class LaunchCheck : MonoBehaviour
         Box(new Rect(27,28,8,62),ember);
         LeftText(50,22,226,70,"APEX  /  COAST",38,milk);
         if(Button(new Rect(width-148,28,120,54),"CREDITS",false,22))view=View.Credits;
-        if(Button(new Rect(width-315,28,155,54),muted?"SOUND OFF":"SOUND ON",false,22)){muted=!muted;Save();}
+        if(Button(new Rect(width-315,28,155,54),"SETTINGS",true,22))Settings();
         Box(new Rect(27,127,317,380),ink);
         LeftText(48,141,250,35,"01     /     OPEN TOP",21,ember);
         LeftText(46,173,290,75,"FERRARI 458",54,milk);
@@ -246,7 +390,7 @@ public sealed class LaunchCheck : MonoBehaviour
         if(Button(new Rect(48,373,274,53),tune>=3?"FULLY TUNED":"UPGRADE    /    "+cost+" CR",tune<3&&credits>=cost,22)&&tune<3&&credits>=cost){
             credits-=cost;tune++;Save();
         }
-        if(Button(new Rect(48,436,274,51),assisted?"STEER ASSIST    ON":"STEER ASSIST    OFF",false,21)){assisted=!assisted;Save();}
+        if(Button(new Rect(48,436,274,53),"VIEW    /    "+views[cameraMode],false,22))CameraNext();
         Text(new Rect(362,518,width-380,44),"DRAG TO ROTATE",19,milk);
         float w=(width-380)/3;
         for(int i=0;i<3;i++){
@@ -263,7 +407,7 @@ public sealed class LaunchCheck : MonoBehaviour
         string[] lines={"458 Italia by vicent091036    /    CC BY 4.0","Adapted geometry, materials and moving wheels via the three.js example.",
             "Poly Haven    /    CC0 panoramas and ground textures","Barlow Condensed by Jeremy Tribby    /    SIL OFL 1.1",
             "Independent prototype. No manufacturer endorsement."};
-        Text(new Rect(0,83,width,84),"APEX COAST    /    0.2",52,milk);
+        Text(new Rect(0,83,width,84),"APEX COAST    /    0.3",52,milk);
         for(int i=0;i<lines.Length;i++) Text(new Rect(0,185+50*i,width,50),lines[i],27,fog);
         if(Button(new Rect(width*.5f-320,477,302,63),"MODEL SOURCE"))Application.OpenURL("https://threejs.org/examples/webgl_materials_car.html");
         if(Button(new Rect(width*.5f+18,477,302,63),"CC BY 4.0"))Application.OpenURL("https://creativecommons.org/licenses/by/4.0/");
@@ -282,20 +426,21 @@ public sealed class LaunchCheck : MonoBehaviour
         LeftText(183,54,171,43,Clock(race.time),32,milk);
         Box(new Rect(23,108,340,5),clear);
         Box(new Rect(23,108,340*Clamp01((float)(p.distance/race.goal)),5),ember);
-        if(Button(new Rect(width-275,21,162,68),views[cameraMode],false,22))cameraMode=(cameraMode+1)%3;
+        if(Button(new Rect(width-275,21,162,68),views[cameraMode],false,22))CameraNext();
         if(Button(new Rect(width-101,21,77,68),"II",false,34))Pause();
-        Pedal(Left,"<",steering<0,63);Pedal(Right,">",steering>0,63);
-        Pedal(Gas,"GAS",gas>0,37);Pedal(Brake,"BRAKE",brake>0,28);Pedal(Slide,"DRIFT",sliding,23);
+        SteeringUI();
         float mid=width*.5f;
         Box(new Rect(mid-117,590,234,92),ink);
         Text(new Rect(mid-110,581,125,99),RoundToInt((float)p.speed*3.6f).ToString(),66,milk);
         LeftText(mid+25,594,91,38,"GEAR "+p.gear,24,ember);
         LeftText(mid+25,628,90,38,"KM/H",22,fog);
         Box(new Rect(mid-117,678,234*(float)(p.rpm/9000),5),ember);
+        Box(new Rect(mid-117,560,234,5),clear);
+        Box(new Rect(mid-8+109*steering,555,16,16),milk,circle);
         if(view==View.Grid||race.time<.72){
             Text(new Rect(0,141,width,165),view==View.Grid?CeilToInt(countdown).ToString():"GO",130,milk);
             Box(new Rect(mid-282,332,564,53),ink);
-            Text(new Rect(mid-282,332,564,53),"HOLD GAS     /     BRAKE BEFORE BENDS",25,milk);
+            Text(new Rect(mid-282,332,564,53),autoGas?"AUTO GAS    /    BRAKE BEFORE BENDS":"HOLD GAS    /    BRAKE BEFORE BENDS",25,milk);
         }else{
             double limit=course.Limit(p.distance+7,10.4);
             double bend=course.Curve(p.distance+System.Math.Max(16,p.speed*.85));

@@ -11,7 +11,8 @@ namespace Coast
         readonly List<Vector3> pos=new List<Vector3>(), uv=new List<Vector3>();
         readonly List<int> ix=new List<int>();
         readonly List<Color32> colors=new List<Color32>();
-        readonly Material mat;
+        readonly Material mat,leaf;
+        readonly List<Action> trees=new List<Action>();
         readonly Route route;
         readonly System.Random random=new System.Random(450);
         readonly Transform horizon;
@@ -39,20 +40,34 @@ namespace Coast
             uv.Add(new Vector3(right,end,kind));uv.Add(new Vector3(left,end,kind));
             ix.Add(i);ix.Add(i+1);ix.Add(i+2);ix.Add(i);ix.Add(i+2);ix.Add(i+3);
         }
-        Transform Batch(string name)
+        Transform Batch(string name,Material material=null,bool shadow=true)
         {
             var mesh=new Mesh{name=name,indexFormat=pos.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};
             mesh.SetVertices(pos);mesh.SetColors(colors);mesh.SetUVs(0,uv);mesh.SetTriangles(ix,0);
             mesh.RecalculateBounds();mesh.UploadMeshData(true);
             pos.Clear(); colors.Clear(); uv.Clear(); ix.Clear();
-            return Vehicle.Display(mesh,null,mat);
+            var obj=Vehicle.Display(mesh,null,material??mat);
+            if(shadow){
+                var renderer=obj.GetComponent<MeshRenderer>();
+                renderer.shadowCastingMode=ShadowCastingMode.On;
+                renderer.receiveShadows=true;
+            }
+            return obj;
         }
         public Scenery(Route track)
         {
             route=track;
             mat=new Material(Resources.Load<Shader>("Coastline"));
-            foreach(string n in new[]{"Tarmac","Rock","Grass","Sunset"})
+            foreach(string n in new[]{"Tarmac","Rock","Grass","Sunset","Stucco","Tiles"})
                 mat.SetTexture("_"+n,RaceTextures.Get(n));
+            leaf=new Material(Resources.Load<Shader>("Canopy"));
+            leaf.SetTexture("_Tree",RaceTextures.Get("Canopy"));
+            var sunlight=UnityEngine.Object.FindFirstObjectByType<Light>();
+            if(sunlight!=null){
+                sunlight.transform.rotation=Quaternion.LookRotation(new Vector3(-.58f,-.36f,-.81f));
+                sunlight.shadows=LightShadows.Hard;
+                RenderSettings.sun=sunlight;
+            }
             // Camera follows inside this cube. The sky uses the direction per pixel.
             for(int j=0;j<4;j++){
                 Vector3 a=Quaternion.Euler(0,j*90,0)*new Vector3(-900,0,900);
@@ -61,7 +76,7 @@ namespace Coast
             }
             for(int j=-1;j<=1;j+=2) Quad(new Vector3(-900,j*900,-900),new Vector3(900,j*900,-900),
                 new Vector3(900,j*900,900),new Vector3(-900,j*900,900),Color.white,5);
-            horizon=Batch("Sky");
+            horizon=Batch("Sky",null,false);
             Quad(new Vector3(-900,-6,-900),new Vector3(1200,-6,-900),new Vector3(1200,-6,1200),
                 new Vector3(-900,-6,1200),RGB(32,73,91),4,0,2100,0,2100);
             for(int j=0;j<80;j++){
@@ -70,12 +85,17 @@ namespace Coast
                 float ht=Rand(32,180)*(a>4.12&&a<5.23?.18f:1);
                 Crag(basePos,ht,Rand(105,209));
             }
-            Batch("Headlands");
+            Batch("Headlands",null,false);
             double step=route.length/720;
             for(int i=0;i<720;i++)
             {
                 Section(i,i*step,(i+1)*step);
-                if(i%40==39) Batch("Cape sector "+i/40);
+                if(i%40==39){
+                    Batch("Cape sector "+i/40);
+                    foreach(var draw in trees)draw();
+                    if(trees.Count>0)Batch("Foliage "+i/40,leaf);
+                    trees.Clear();
+                }
             }
             Gate(0);
             Batch("Start");
@@ -108,18 +128,22 @@ namespace Coast
                     if(curve*side<-.007f) Sign(a,side);
                 }
                 bool sea=coast&&side<0;
-                Band(a,b,side*9.4f,side*13,0,sea?-.5f:.1f,RGB(224,194,152),2);
+                Band(a,b,side*9.5f,side*13,0,sea?-.5f:.1f,RGB(224,194,152),2);
                 if(sea){
                     Band(a,b,-13,-17,-.5f,-6.5f,RGB(180,167,158),3);
                     if(i%12==0) Crag(P(a,-21,-6.7f),Rand(3,7),6);
                 }else{
                     Band(a,b,side*13,side*28,.1f,-.22f,RGB(192,173,141),2);
-                    if(i%2==0&&i%40<26){
+                    bool village=(i<85||i>655||i>130&&i<191||i>265&&i<331||i>415&&i<467||i>535&&i<588);
+                    if(!village&&i%2==0){
                         float h=Rand(4,13);
-                        Cypress(P(a,side*Rand(13,22),-.25f),h);
+                        Tree(P(a,side*Rand(14.4f,21),-.25f),h);
+                        if(i%4==0)Tree(P(a,side*Rand(21,25),-.4f),Rand(9,16));
                     }
-                    if(i%6==0) Crag(P(a,side*34,-1),Rand(6,27),Rand(12,20));
-                    if(i%17==0) House(P(a,side*24,0),Rand(4,11));
+                    if(i%6==0) Crag(P(a,side*46,-1),Rand(9,31),Rand(14,20));
+                    if(village&&i%7==0)Villa(a,side);
+                    if(village&&i%7==3)Tree(P(a,side*13.8f,0),Rand(5.6f,9.2f));
+
                 }
                 if(i%11==0&&(side==1||!sea)) Lamp(a,side);
             }
@@ -159,34 +183,81 @@ namespace Coast
             for(int j=1;j<=9;j++){
                 Vector3 next=o+Quaternion.Euler(0,40*j,0)*Vector3.forward*radius;
                 Vector3 mid=Vector3.Lerp(prev,peak,.52f), end=Vector3.Lerp(next,peak,.52f);
-                float lit=.57f+.33f*Mathf.Cos(j*.698f-.6f);
+                float lit=.64f+.28f*Mathf.Cos(j*.698f-.6f)+Rand(-.06f,.06f);
                 Color c=RGB(171,169,187)*lit;
                 Quad(prev,next,end,mid,c,3,0,radius*.09f,0,h*.06f);
                 Quad(mid,end,peak,peak,c*1.14f,3,0,radius*.09f,h*.06f,h*.12f);
                 prev=next;
             }
         }
-        void Cypress(Vector3 o,float h)
+        void Tree(Vector3 basePos,float height)
         {
-            float r=h*Rand(.068f,.135f);
-            for(int j=0;j<6;j++){
-                Vector3 a=Quaternion.Euler(0,60*j,0)*Vector3.forward*r,b=Quaternion.Euler(0,60,0)*a;
-                Vector3 l=o+Y*h*.34f+a,z=o+Y*h*.34f+b;
-                Color green=RGB(78,101,53)*Rand(.68f,1.3f);
-                Quad(o+a*.55f,o+b*.55f,z,l,green*.73f,2);
-                Quad(l,z,o+Y*h+b*.08f,o+Y*h+a*.08f,green,2,0,.4f,0,1.1f);
-            }
+            int variant=random.Next(3);
+            float angle=Rand(0,90), tint=Rand(.74f,1.1f);
+            // Crossed alpha-cut planes, baked from Poly Haven meshes in Blender.
+            trees.Add(()=>{
+                float h=height*(variant==1?1.23f:1.03f);
+                Vector3 origin=basePos-Y*(h*(variant==1?.109f:.018f));
+                for(int i=0;i<3;i++){
+                    var axis=Quaternion.Euler(0,angle+60*i,0)*Vector3.right*h*.5f;
+                    Quad(origin-axis,origin+axis,origin+axis+Y*h,origin-axis+Y*h,
+                        new Color(tint,tint*.99f,tint*.93f),0,(variant+.01f)/3,(variant+.99f)/3,.006f,.994f);
+                }
+            });
         }
-        void House(Vector3 o,float h){
-            for(int j=0;j<4;j++){
-                var a=Quaternion.Euler(0,j*90,0)*new Vector3(5,0,5);
-                var b=Quaternion.Euler(0,90,0)*a;
-                Quad(o+a,o+b,o+b+Y*h,o+a+Y*h,ivory*(j%2==0?.87f:.64f));
-                Quad(o+a+Y*h,o+b+Y*h,o+Y*(h+2),o+Y*(h+2),RGB(165,87,56));
-                for(int n=0;n<3;n++){
-                    Vector3 window=o+Vector3.Lerp(a,b,.2f+.29f*n)*1.01f+Y*(h-2.3f);
-                    Vector3 w=(b-a)*.085f;
-                    Quad(window-w,window+w,window+w+Y*1.44f,window-w+Y*1.44f,navy);
+        void Villa(double s,int side)
+        {
+            int floors=random.Next(2,5);
+            float h=floors*3.22f;
+            Vector3 center=P(s,side*22,-.27f);
+            Vector3 front=(P(s,0,0)-center).normalized;
+            front.y=0;front.Normalize();
+            Color wall=new[]{RGB(250,209,151),RGB(235,225,200),RGB(235,162,121),RGB(217,204,174)}[random.Next(4)];
+            Color shutter=random.Next(2)==0?RGB(52,87,83):RGB(83,72,60);
+            for(int sideIndex=0;sideIndex<4;sideIndex++){
+                Vector3 normal=Quaternion.Euler(0,90*sideIndex,0)*front;
+                Vector3 along=Vector3.Cross(Y,normal);
+                float light=.61f+.37f*Mathf.Max(0,Vector3.Dot(normal,new Vector3(.58f,0,.81f)));
+                Vector3 V(float x,float y,float depth)=>center+normal*(5.6f+depth)+along*x+Y*y;
+                void Panel(float x,float bottom,float w,float size,float depth,Color c){
+                    Quad(V(x-w*.5f,bottom,depth),V(x+w*.5f,bottom,depth),V(x+w*.5f,bottom+size,depth),V(x-w*.5f,bottom+size,depth),c*light);
+                }
+                Quad(V(-5.6f,0,0),V(5.6f,0,0),V(5.6f,h,0),V(-5.6f,h,0),wall*light,6,0,3,0,h/4);
+                Vector3 top=center+Y*(h+2.7f);
+                Quad(V(-6,h,.4f),V(6,h,.4f),top,top,RGB(244,187,135)*light,7,0,3,0,2);
+                Panel(0,h-.28f,12,.32f,.38f,RGB(113,65,45));
+                Panel(0,h-.54f,11.2f,.27f,.04f,wall*.64f);
+                Panel(0,.1f,11.2f,.6f,.08f,RGB(125,114,100));
+                if(sideIndex==2)continue;
+                for(int level=0;level<floors;level++){
+                    float y=level*3.22f+.66f;
+                    Panel(0,y-.46f,11.3f,.17f,.12f,ivory);
+                    for(int bay=-1;bay<=1;bay++){
+                        float x=bay*3.5f;
+                        if(level==0&&bay==0){
+                            Panel(0,.24f,1.98f,2.76f,.13f,ivory);
+                            Panel(0,.25f,1.68f,2.54f,.16f,shutter*.68f);
+                            Panel(0,2.32f,1.4f,.32f,.18f,navy);
+                            continue;
+                        }
+                        bool balcony=level>0&&sideIndex==0;
+                        float y0=y+(balcony?0:.43f);
+                        Panel(x,y0-.12f,1.66f,y+2.16f-y0,.07f,ivory);
+                        Panel(x,y0,1.38f,y+1.93f-y0,.09f,random.Next(6)==0?RGB(255,203,126):RGB(53,73,92));
+                        Panel(x,y0,.064f,y+1.94f-y0,.11f,ivory);
+                        Panel(x,y+1.42f,1.4f,.055f,.12f,ivory);
+                        for(int j=-1;j<=1;j+=2)Panel(x+j*1.12f,y0,.49f,y+1.96f-y0,.09f,shutter);
+                        if(!balcony)continue;
+                        Quad(V(x-1.48f,y-.06f,0),V(x+1.48f,y-.06f,0),V(x+1.48f,y-.06f,1),V(x-1.48f,y-.06f,1),ivory);
+                        Panel(x,y-.22f,2.96f,.18f,1,ivory);
+                        Panel(x,y+.83f,2.98f,.08f,1,navy);
+                        for(int k=-4;k<=4;k++)Panel(x+k*.35f,y-.06f,.041f,.9f,1,navy);
+                        for(int j=-1;j<=1;j+=2){
+                            float edge=x+1.46f*j;
+                            Quad(V(edge,y+.83f,0),V(edge,y+.83f,1),V(edge,y+.91f,1),V(edge,y+.91f,0),navy);
+                        }
+                        Panel(x,y-1.22f,3,1,.02f,wall*.71f);
+                    }
                 }
             }
         }

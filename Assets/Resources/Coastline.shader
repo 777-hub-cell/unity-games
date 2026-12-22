@@ -5,6 +5,8 @@ Shader "Coast/Coastline"
     _Tarmac("Asphalt",2D)="gray"{}
     _Rock("Rock",2D)="gray"{}
     _Grass("Grass",2D)="gray"{}
+    _Stucco("Walls",2D)="white"{}
+    _Tiles("Tiles",2D)="white"{}
     _Sunset("Sunset",2D)="gray"{}
  }
  SubShader
@@ -16,8 +18,18 @@ Shader "Coast/Coastline"
         HLSLPROGRAM
         #pragma vertex Vert
         #pragma fragment Frag
-        #pragma target 3.0
+        #pragma target 3.5
+        #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        half roadShadow(float3 p){
+            float3 toSun=float3(.58,.36,.81);
+            float4 shadowCoord=TransformWorldToShadowCoord(p+toSun*.075);
+            half shade=MainLightRealtimeShadow(shadowCoord);
+            return lerp(shade,1.0,smoothstep(49.,69.,distance(p,_WorldSpaceCameraPos)));
+        }
+        TEXTURE2D(_Stucco); SAMPLER(sampler_Stucco);
+        TEXTURE2D(_Tiles); SAMPLER(sampler_Tiles);
         TEXTURE2D(_Tarmac); SAMPLER(sampler_Tarmac);
         TEXTURE2D(_Rock); SAMPLER(sampler_Rock);
         TEXTURE2D(_Grass); SAMPLER(sampler_Grass);
@@ -37,11 +49,15 @@ Shader "Coast/Coastline"
             half3 c=i.col.rgb*i.col.rgb;
             float kind=i.uv.z;
             float2 uv=i.uv.xy;
-            if(kind>4.5){
+            if(kind>4.5&&kind<5.5){
                 float2 pano=float2(.5+atan2(d.x,d.z)*.159155,.5+asin(clamp(d.y,-1.,1.))*.31831);
                 return half4(SAMPLE_TEXTURE2D_LOD(_Sunset,sampler_Sunset,pano,0).rgb,1);
             }
-            if(kind>3.5){
+            if(kind>6.5){
+                c*=SAMPLE_TEXTURE2D(_Tiles,sampler_Tiles,uv).rgb*1.6;
+            }else if(kind>5.5){
+                c*=SAMPLE_TEXTURE2D(_Stucco,sampler_Stucco,uv).rgb*1.22;
+            }else if(kind>3.5){
                 half ripple=SAMPLE_TEXTURE2D(_Tarmac,sampler_Tarmac,uv*float2(.07,.6)+_Time.x*.32).r;
                 c+=half3(1,.68,.32)*pow(saturate(dot(d,normalize(float3(.59,0,.81)))),85)*(.3+2*ripple)+ripple*.28;
             }else if(kind>2.5){
@@ -57,9 +73,28 @@ Shader "Coast/Coastline"
                 c+=half3(.98,.61,.4)*spec*(.037+.45*b)*saturate(1+d.y);
             }
             float dist=length(i.dir);
-            half haze=1-exp2(-.0026*max(0.,dist-22));
+            half shade=roadShadow(_WorldSpaceCameraPos+i.dir);
+            c*=lerp(half3(.36,.46,.61),half3(1.11,1.00,.85),shade);
+            half glow=pow(saturate(dot(d,normalize(float3(.58,.15,.81)))),14);
+            c+=glow*half3(.068,.034,.016)*saturate(dist/100.0);
+            half haze=1-exp2(-.0023*max(0.,dist-22));
             return half4(lerp(c,half3(.55,.56,.64),haze),1);
         }
+        ENDHLSL
+    }
+    Pass
+    {
+        Name "ShadowCaster"
+        Tags { "LightMode"="ShadowCaster" }
+        Cull Off ColorMask 0 ZWrite On
+        HLSLPROGRAM
+        #pragma vertex ShadowVert
+        #pragma fragment ShadowFrag
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        float4 ShadowVert(float4 p:POSITION):SV_POSITION{
+            return TransformObjectToHClip(p.xyz);
+        }
+        half4 ShadowFrag():SV_Target{return 0;}
         ENDHLSL
     }
  }
