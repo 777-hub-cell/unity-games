@@ -33,7 +33,7 @@ public class RaceChecks
             Assert.Greater(kit.pivots[4].z-kit.pivots[1].z,2.6f);
             foreach(var part in kit.parts)Object.DestroyImmediate(part);
         }
-        foreach(var n in new[]{"Coastline","Coachwork","Contact","Canopy"}){
+        foreach(var n in new[]{"Coastline","Coachwork","Contact","Canopy","Guide"}){
             var shader=Resources.Load<Shader>(n);
             Assert.NotNull(shader,n);
             Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader),n);
@@ -114,5 +114,48 @@ public class RaceChecks
         for(int i=0;i<60;i++)r.Step(1d/60,1,1,0,false);
         Assert.That(r.Player.speed,Is.InRange(4d,24d));
         Assert.Greater(r.Player.distance,10);
+    }
+    [Test] public void BrakeGuideIsSmoothAcrossTheStart()
+    {
+        var road=new Route();
+        for(int i=-20;i<1800;i++){
+            Assert.That(road.Pace(i),Is.InRange(12d,72d));
+            Assert.LessOrEqual(System.Math.Abs(road.Line(i)),3.56);
+            Assert.AreEqual(road.Pace(i),road.Pace(i+road.length),.0001);
+            Assert.AreEqual(road.Line(i),road.Line(i+road.length),.0001);
+        }
+    }
+    [Test] public void ThumbReversalAndRelease()
+    {
+        var r=new Race(new Route(),RaceType.TimeTrial);
+        r.Player.speed=25;
+        for(int i=0;i<24;i++)r.Step(1d/60,1,0,0,false);
+        Assert.Greater(r.Player.lane,.89);
+        for(int i=0;i<5;i++)r.Step(1d/60,-1,0,0,false);
+        Assert.Less(r.Player.yawRate,0);
+        for(int i=0;i<12;i++)r.Step(1d/60,0,0,0,false);
+        Assert.Less(System.Math.Abs(r.Player.steer),.01);
+    }
+    [Test] public void DraftOnlyInWakeAcrossTheLapLine()
+    {
+        var r=new Race(new Route(),RaceType.Circuit);
+        r.Player.distance=r.track.length-7;r.Player.speed=33;r.Player.lane=0;
+        r.cars[1].distance=4;r.cars[1].speed=33;r.cars[1].lane=0;
+        r.cars[2].distance=100;r.cars[3].distance=120;
+        Assert.AreEqual(11,r.Gap(r.Player,r.cars[1]),.01);
+        for(int i=0;i<15;i++)r.Step(1d/60,0,1,0,false);
+        Assert.Greater(r.Player.draft,.35);
+        r.Player.lane=6;
+        for(int i=0;i<30;i++)r.Step(1d/60,0,1,0,false);
+        Assert.Less(r.Player.draft,.06);
+    }
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void RivalsCanCompleteBothLaps(int difficulty)
+    {
+        var r=new Race(new Route(),RaceType.Circuit){difficulty=difficulty};
+        for(int i=0;i<150*60;i++)r.Step(1d/60,0,0,0,false);
+        for(int j=1;j<4;j++)Assert.Greater(r.cars[j].finish,0);
     }
 }

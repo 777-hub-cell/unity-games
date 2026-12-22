@@ -18,6 +18,8 @@ namespace Coast
             public double Length=>Sqrt(x*x+z*z);
         }
         readonly Point[] path;
+        // Bake curvature and braking distances once, including the wrap onto the start straight.
+        readonly double[] bends=new double[Samples], pace=new double[Samples], line=new double[Samples];
         public readonly double length;
         public const int Samples=1200;
         public Route()
@@ -50,7 +52,31 @@ namespace Coast
                 while(arc[j+1]<s) j++;
                 path[i]=dense[j]+(dense[j+1]-dense[j])*((s-arc[j])/(arc[j+1]-arc[j]));
             }
+            for(int i=0;i<Samples;i++){
+                double s=i*length/Samples;
+                bends[i]=Wrap(Heading(s+5)-Heading(s-5))*.1;
+                pace[i]=Min(72,Sqrt(12.25/Max(.0001,Abs(bends[i]))));
+            }
+            for(int i=Samples*2-1;i>=0;i--){
+                double next=pace[(i+1)%Samples];
+                pace[i%Samples]=Min(pace[i%Samples],Sqrt(next*next+16*length/Samples));
+            }
+            // Smooth inside apex with a wider setup on entry and exit.
+            for(int i=0;i<Samples;i++){
+                double s=i*length/Samples, offset=0;
+                for(int j=-18;j<=18;j+=3)
+                    offset+=Curve(s+j)-.49*(Curve(s+j+53)+Curve(s+j-53));
+                line[i]=3.55*Tanh(offset*6.8);
+            }
         }
+        double Sample(double[] data,double s)
+        {
+            double f=(s/length-Floor(s/length))*Samples;
+            int i=(int)f%Samples;
+            return data[i]+(data[(i+1)%Samples]-data[i])*(f-Floor(f));
+        }
+        public double Pace(double s)=>Sample(pace,s);
+        public double Line(double s)=>Sample(line,s);
         public Point At(double s)
         {
             double f=(s/length-Floor(s/length))*Samples;
@@ -62,7 +88,7 @@ namespace Coast
             return Atan2(d.x,d.z);
         }
         public static double Wrap(double a)=>Atan2(Sin(a),Cos(a));
-        public double Curve(double s)=>Wrap(Heading(s+5)-Heading(s-5))*.1;
+        public double Curve(double s)=>Sample(bends,s);
         public double Limit(double s,double grip)
         {
             double speed=72;
@@ -79,6 +105,7 @@ namespace Coast
         public double brake,throttle,finish,impact;
         public double lateralKick, angularKick, rotation, skidTime, scrape;
         public double mass=1480;
+        public double draft,tyreLoad,passUntil,passLane;
         public int gear=1;
         public double rpm=1100;
     }
@@ -93,7 +120,25 @@ namespace Coast
         public int place=1;
         public bool assist=true, brakeHelp=true;
         public double sensitivity=1, aid=.7;
-        public int tune;
+        public int tune, difficulty=1;
+        public double ReferenceSpeed(double distance)=>track.Pace(distance+4)*(1+.012*tune);
+
+        public double Gap(Driver from,Driver to){
+            double gap=to.distance-from.distance;
+            return gap-Round(gap/track.length)*track.length;
+        }
+        double Tow(Driver c){
+            double best=0;
+            if(c.speed<14||c.skidTime>0)return 0;
+            foreach(var front in cars){
+                if(front==c||front.finish>0||front.speed<14)continue;
+                double gap=Gap(c,front);
+                if(gap<4||gap>34)continue;
+                double centered=1-Abs(front.lane-c.lane)/2.3;
+                best=Max(best,centered*(34-gap)/30);
+            }
+            return best*Min(1,(c.speed-14)/12);
+        }
         public Driver Player=>cars[0];
         public Race(Route route,Event mode)
         {
@@ -116,13 +161,15 @@ namespace Coast
         {
             if(Player.finish>0)return;
             time+=dt;
+            foreach(var c in cars)
+                c.draft=Follow(c.draft,Tow(c),6,dt);
             for(int i=0;i<cars.Length;i++){
                 Driver c=cars[i];
                 if(c.finish>0)continue;
                 double old=c.distance;
                 if(i==0){
                     if(brakeHelp&&gas>0&&!slide){
-                        double safe=track.Limit(c.distance+4,12.8);
+                        double safe=ReferenceSpeed(c.distance);
                         double correction=Max(0,Min(1,(c.speed-safe+.55)*.33));
                         brake=Max(correction,brake);
                     }
@@ -162,13 +209,18 @@ namespace Coast
             if(c.gear>1&&v<GearSpeed[c.gear-1]*.77)c.gear--;
             c.rpm=Follow(c.rpm,Max(1100+gas*9000*.22,9000*v/GearSpeed[c.gear]),15,dt);
             double response=human?sensitivity:1;
-            c.steer=Follow(c.steer,Clamp(turn,1),Abs(turn)<.05?18:14*response,dt);
+            // Reverse lock quickly. A tap takes effect on the first physics step.
+            double rack=turn*c.steer<0?39:Abs(turn)<.05?26:23*response;
+            c.steer=Follow(c.steer,Clamp(turn,1),rack,dt);
             double grip=(14.4+kit*.42+.00085*v*v)*(slide?.79:1)*(Abs(c.lane)>7.45?.79:1);
+            // Braking and cornering share grip. Mild trail braking leaves most of it available.
+            double longitudinal=brake*.74;
+            grip*=Sqrt(1-longitudinal*longitudinal);
             double lateral=Min(grip,v*v*Tan(.53)/2.65);
             double maxYaw=Min(1.5,lateral/Max(v,.1));
             double roadYaw=curve*v/Max(.68,1-curve*c.lane);
-            double requested=c.steer*maxYaw*response*(human?1.22:1);
-            double guide=track.Curve(c.distance+v*.092)*v/Max(.68,1-curve*c.lane);
+            double requested=c.steer*maxYaw*response*(human?1.18:1);
+            double guide=track.Curve(c.distance+v*.065)*v/Max(.68,1-curve*c.lane);
             // Steering assistance cannot rescue a corner after the tyres saturate.
             if(human&&support>0)
                 support*=Min(1,Max(0,(1.04-Abs(guide)/Max(.01,maxYaw))*4));
@@ -176,15 +228,17 @@ namespace Coast
             if(human){
                 // Countersteering always overrides guidance. Centre release damps
                 // heading error without pulling the player back across the road.
-                double centering=Clamp(c.angle*4.1,maxYaw);
-                requested+=support*(guide*(.42+.58*free)-centering*free);
+                double centering=Clamp((c.angle+c.yawRate*.038-roadYaw*.038)*5.0,maxYaw);
+                requested+=support*(guide*free-centering*free);
                 if(Abs(turn)<.02&&support>0){
                     requested+=guide*(1-support)*.92*Min(1,support/.6);
                     if(Abs(c.lane)>6.1)requested-=support*Sign(c.lane)*Min(maxYaw*.72,(Abs(c.lane)-6.1)*.12);
                 }
             }else requested+=guide;
             if(c.skidTime>0)requested*=.23;
-            c.yawRate=Follow(c.yawRate,Clamp(requested,maxYaw),slide?8:17,dt);
+            double demand=Abs(requested)/Max(.01,maxYaw);
+            c.tyreLoad=Follow(c.tyreLoad,Min(1.4,demand)*speedScale,12,dt);
+            c.yawRate=Follow(c.yawRate,Clamp(requested,maxYaw),slide?10:25,dt);
             double before=c.angle;
             c.angle=Clamp(c.angle+(c.yawRate-roadYaw*Cos(c.angle))*dt,.94);
             c.slip=Follow(c.slip,(slide?.43:.033)*c.steer*speedScale,slide?6:9,dt);
@@ -192,7 +246,7 @@ namespace Coast
             c.angularKick*=Exp(-yawDamping*dt);
             c.rotation=Route.Wrap(c.rotation+c.angularKick*dt);
             if(c.skidTime<=0)c.rotation=Follow(c.rotation,0,3.1,dt);
-            double drag=.31+.0008*v*v+Abs(c.yawRate)*1.3+(slide?2.6:0);
+            double drag=.31+.0008*v*v*(1-.52*c.draft)+Abs(c.yawRate)*1.3+(slide?2.6:0);
             // The rough shoulder adds rolling resistance, progressively with wheel overlap.
             double shoulder=Min(1,Max(0,(Abs(c.lane)-7.35)/.8));
             drag+=shoulder*(3+.014*v*v);
@@ -211,25 +265,48 @@ namespace Coast
             c.lane+=(v*Sin(heading)+c.lateralKick)*dt;
             c.lateralKick*=Exp(-(c.skidTime>0?1.55:3.65)*dt);
             c.roll=Follow(c.roll,c.yawRate*v*.17+c.lateralKick*.25,7,dt);
-            c.pitch=Follow(c.pitch,-accel*.106*speedScale,8,dt);
+            c.pitch=Follow(c.pitch,-Clamp(accel,16)*.106*speedScale,8,dt);
             c.spin=(c.spin+v*dt/.358)%(2*PI);
         }
         void Rival(Driver c,int i,double dt)
         {
-            double lane=(i-2)*4+Sin(c.distance*.012+i)*.8;
-            double target=Min(53-i*2,track.Limit(c.distance+6,13.4-i*.48));
+            double lane=(i-2)*2.8+track.Line(c.distance+12)*.66;
+            double skill=(difficulty-1)*.072;
+            double target=Min(56-i,track.Pace(c.distance+5)*(1.036-i*.019+skill));
+            // Commit to the open side for the pass instead of swerving as the leader moves.
+            if(time<c.passUntil)lane=c.passLane;
             foreach(Driver other in cars){
                 if(other==c||other.finish>0)continue;
-                double gap=other.distance-c.distance;
-                if(gap<3||gap>19||Abs(c.lane-other.lane)>2.35||other.speed>c.speed+.6)continue;
-                double side=other.lane>0?-1:1;
-                lane=Clamp(other.lane+side*3.1,6);
-                if(gap<6)target=Min(target,other.speed);
+                double gap=Gap(c,other);
+                if(gap < -4 || gap>24)continue;
+                if(gap<4){
+                    if(Abs(other.lane-c.lane)<3.1)
+                        lane=Clamp(other.lane+(other.lane>c.lane?-2.85:2.85),5.9);
+                    continue;
+                }
+                if(Abs(c.lane-other.lane)>2.4||other.speed>c.speed+.6)continue;
+                if(time>=c.passUntil){
+                    double side=other.lane>0?-1:1;
+                    for(int k=0;k<2;k++,side=-side){
+                        double choice=other.lane+side*3.35;
+                        if(Abs(choice)>6)continue;
+                        bool open=true;
+                        foreach(var obstacle in cars){
+                            if(obstacle==c||obstacle==other||obstacle.finish>0)continue;
+                            double d=Gap(c,obstacle);
+                            if(d>-7&&d<gap+5&&Abs(obstacle.lane-choice)<2.45)open=false;
+                        }
+                        if(!open)continue;
+                        c.passLane=lane=choice;c.passUntil=time+1.42;
+                        break;
+                    }
+                }
+                if(gap<7+Max(0,c.speed-other.speed)*.7)target=Min(target,other.speed-1);
             }
             double delta=target-c.speed;
             double correction=Clamp((lane-c.lane)*.078,.19)-c.angle;
             double turn=Clamp(correction*Max(1,c.speed)*3.4/14.4,1);
-            Drive(c,dt,turn,Max(0,Min(.93-i*.025,delta*.44)),Max(0,Min(1,-delta*.29)),false,false);
+            Drive(c,dt,turn,Max(0,Min(.94-i*.02+skill,delta*.44)),Max(0,Min(1,-delta*.29)),false,false);
         }
         // Remove outward motion only. Preserve travel along the barrier on a scrape.
         static void Rail(Driver c,double dt)
@@ -256,8 +333,7 @@ namespace Coast
         // A rear-quarter hit generates a signed moment, a centred hit does not.
         void Contact(Driver a,Driver b)
         {
-            double gap=b.distance-a.distance;
-            gap-=Round(gap/track.length)*track.length;
+            double gap=Gap(a,b);
             double dx=b.lane-a.lane;
             if(Abs(gap)>4.65||Abs(dx)>4.65)return;
             double ya=a.angle+a.slip+a.rotation,yb=b.angle+b.slip+b.rotation;

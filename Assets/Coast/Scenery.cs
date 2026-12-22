@@ -86,6 +86,11 @@ namespace Coast
                 Crag(basePos,ht,Rand(105,209));
             }
             Batch("Headlands",null,false);
+            for(int i=0;i<9;i++)Yacht(new Vector3(-96-(i*89)%174,-5.92f,-201+58*i),i);
+            Batch("Regatta",null,false);
+            // Open-sided stone gallery above the back stretch.
+            for(int i=0;i<9;i++)Gallery(route.length*.484+i*9);
+            Batch("Cliff gallery");
             double step=route.length/720;
             for(int i=0;i<720;i++)
             {
@@ -145,12 +150,49 @@ namespace Coast
                     if(village&&i%7==3)Tree(P(a,side*13.8f,0),Rand(5.6f,9.2f));
 
                 }
-                if(i%11==0&&(side==1||!sea)) Lamp(a,side);
+                if(i%11==0&&(side==1||!sea)&&(a<route.length*.484-2||a>route.length*.484+83)) Lamp(a,side);
             }
             if(i%5==0){
                 Vector3 o=new Vector3(244,-.65f,8);
                 Quad(P(a,17,-.3f),P(a+route.length/144,17,-.3f),o,o,RGB(166,172,122),2,0,1,0,15);
             }
+        }
+        void Gallery(double s)
+        {
+            Color stone=RGB(192,168,137);
+            for(int side=-1;side<=1;side+=2){
+                float inner=9.99f*side,outer=11.25f*side;
+                Band(s,s+1.5,inner,inner,0,6.7f,stone,6);
+                Band(s,s+1.5,outer,outer,0,6.7f,stone,6);
+                for(int k=0;k<=1;k++){
+                    double d=s+1.5*k;
+                    Quad(P(d,inner,0),P(d,outer,0),P(d,outer,6.7f),P(d,inner,6.7f),stone*.76f,6);
+                }
+                Band(s,s+9,inner,inner,5.8f,7.05f,stone,6);
+                Band(s,s+9,inner,outer,7.06f,7.06f,ivory);
+                Band(s,s+1.5,inner-side*.05f,inner-side*.05f,.78f,1.21f,orange);
+                Band(s,s+1.5,inner-side*.05f,inner-side*.05f,1.21f,1.52f,ivory);
+                Band(s,s+9,side*7.1f,side*7.31f,6.24f,6.24f,RGB(255,226,173));
+            }
+            Band(s,s+9,-10,10,6.65f,6.65f,RGB(153,131,109),6);
+            Band(s,s+1.5,-10,10,6.05f,6.05f,navy);
+            Quad(P(s,-10,6.04f),P(s,10,6.04f),P(s,10,6.71f),P(s,-10,6.71f),stone);
+        }
+        void Yacht(Vector3 o,int index)
+        {
+            Vector3 axis=Quaternion.Euler(0,index*38,0)*Vector3.forward;
+            Vector3 width=Vector3.Cross(Y,axis);
+            float h=15+index%4*2.3f;
+            Color stripe=index%2==0?orange:RGB(57,142,174);
+            for(int side=-1;side<=1;side+=2){
+                Vector3 v=width*side;
+                Quad(o-axis*5+v,o+axis*5+v,o+axis*7+v*2+Y*1.8f,o-axis*6+v*2+Y*1.8f,ivory);
+                Quad(o-axis*6+v*2+Y*1.3f,o+axis*7+v*2+Y*1.3f,o+axis*7+Y*1.8f,o-axis*6+Y*1.8f,stripe);
+            }
+            Quad(o-width*.1f,o+width*.1f,o+width*.1f+Y*h,o-width*.1f+Y*h,navy);
+            Vector3 top=o+Y*h;
+            Quad(top,o+Y*2.3f,o-axis*6+Y*3.2f,top,ivory);
+            Quad(top-Y*1.5f,o+axis*.5f+Y*2.3f,o+axis*6+Y*2.3f,top-Y*1.5f,stripe);
         }
         void Sign(double a,int side)
         {
@@ -229,6 +271,15 @@ namespace Coast
                 Panel(0,h-.54f,11.2f,.27f,.04f,wall*.64f);
                 Panel(0,.1f,11.2f,.6f,.08f,RGB(125,114,100));
                 if(sideIndex==2)continue;
+                if(sideIndex==0){
+                    Color fabric=s%3<1.5?RGB(199,71,42):RGB(43,126,136);
+                    for(int k=0;k<21;k++){
+                        float x=k*.47f-4.935f;
+                        Color cloth=k%2==0?fabric:ivory;
+                        Quad(V(x,3.18f,.17f),V(x+.47f,3.18f,.17f),V(x+.47f,2.76f,1.76f),V(x,2.76f,1.76f),cloth);
+                        Panel(x+.235f,2.53f,.47f,.23f,1.76f,cloth);
+                    }
+                }
                 for(int level=0;level<floors;level++){
                     float y=level*3.22f+.66f;
                     Panel(0,y-.46f,11.3f,.17f,.12f,ivory);

@@ -58,8 +58,16 @@ Shader "Coast/Coastline"
             }else if(kind>5.5){
                 c*=SAMPLE_TEXTURE2D(_Stucco,sampler_Stucco,uv).rgb*1.22;
             }else if(kind>3.5){
-                half ripple=SAMPLE_TEXTURE2D(_Tarmac,sampler_Tarmac,uv*float2(.07,.6)+_Time.x*.32).r;
-                c+=half3(1,.68,.32)*pow(saturate(dot(d,normalize(float3(.59,0,.81)))),85)*(.3+2*ripple)+ripple*.28;
+                // Two independent moving wave bands perturb the reflection of the sky.
+                float2 water=(_WorldSpaceCameraPos.xz+i.dir.xz)*float2(.037,.12);
+                float2 waves=float2(SAMPLE_TEXTURE2D(_Rock,sampler_Rock,water+_Time.y*float2(.016,.035)).r,
+                    SAMPLE_TEXTURE2D(_Rock,sampler_Rock,water.yx*1.62-_Time.y*float2(.042,.012)).g);
+                float3 n=normalize(float3((waves.x-.25)*.23,1,(waves.y-.25)*.29));
+                float3 refl=reflect(d,n);
+                float2 sky=float2(.5+atan2(refl.x,refl.z)*.159155,.5+asin(saturate(refl.y))*.31831);
+                half3 horizon=SAMPLE_TEXTURE2D_LOD(_Sunset,sampler_Sunset,sky,2).rgb;
+                c=lerp(half3(.012,.136,.164),horizon,.19+.63*pow(1-saturate(-dot(n,d)),4));
+                c+=half3(1,.69,.34)*pow(saturate(dot(refl,normalize(float3(.59,.17,.81)))),127)*2.4;
             }else if(kind>2.5){
                 c*=SAMPLE_TEXTURE2D(_Rock,sampler_Rock,uv).rgb*2.8;
             }else if(kind>1.5){
