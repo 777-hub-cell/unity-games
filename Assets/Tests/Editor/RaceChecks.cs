@@ -98,4 +98,21 @@ public class RaceChecks
         if(spins)Assert.Greater(peak,1);
         else Assert.Less(peak,.2);
     }
+    [Test] public void FinishingAgainstTheRailStaysInBounds()
+    {
+        var r=new Race(new Route(),RaceType.TimeTrial);
+        r.Player.distance=r.goal-.1;
+        r.Player.lane=8.199;r.Player.speed=30;r.Player.angle=.12;
+        r.Step(1d/60,0,0,0,false);
+        Assert.Greater(r.Player.finish,0);
+        Assert.LessOrEqual(r.Player.lane,8.2);
+    }
+    [Test] public void SustainedBarrierContactCostsSpeed()
+    {
+        var r=new Race(new Route(),RaceType.TimeTrial){assist=false,brakeHelp=false};
+        r.Player.speed=30;r.Player.angle=.12;r.Player.lane=8.19;
+        for(int i=0;i<60;i++)r.Step(1d/60,1,1,0,false);
+        Assert.That(r.Player.speed,Is.InRange(4d,24d));
+        Assert.Greater(r.Player.distance,10);
+    }
 }

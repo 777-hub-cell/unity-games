@@ -122,14 +122,17 @@ namespace Coast
                 double old=c.distance;
                 if(i==0){
                     if(brakeHelp&&gas>0&&!slide){
-                        double safe=track.Limit(c.distance+6,11.5);
-                        double correction=Max(0,Min(1,(c.speed-safe+1.1)*.33));
+                        double safe=track.Limit(c.distance+4,12.8);
+                        double correction=Max(0,Min(1,(c.speed-safe+.55)*.33));
                         brake=Max(correction,brake);
                     }
                     Drive(c,dt,turn,gas,brake,slide,true);
                 }
                 else Rival(c,i,dt);
-                if(c.distance>=goal)c.finish=time-dt*(c.distance-goal)/Max(.001,c.distance-old);
+                if(c.distance>=goal){
+                    Rail(c,dt);
+                    c.finish=time-dt*(c.distance-goal)/Max(.001,c.distance-old);
+                }
             }
             for(int i=0;i<cars.Length;i++)
                 for(int j=i+1;j<cars.Length;j++)
@@ -154,7 +157,7 @@ namespace Coast
             c.skidTime=Max(0,c.skidTime-dt);
             if(c.skidTime>0)gas*=.13;
             gas*=1-Clamp(brake*2,1);
-            c.throttle=gas;c.brake=brake;
+            c.brake=brake;
             if(v>GearSpeed[c.gear]*.96&&c.gear<7)c.gear++;
             if(c.gear>1&&v<GearSpeed[c.gear-1]*.77)c.gear--;
             c.rpm=Follow(c.rpm,Max(1100+gas*9000*.22,9000*v/GearSpeed[c.gear]),15,dt);
@@ -166,6 +169,9 @@ namespace Coast
             double roadYaw=curve*v/Max(.68,1-curve*c.lane);
             double requested=c.steer*maxYaw*response*(human?1.22:1);
             double guide=track.Curve(c.distance+v*.092)*v/Max(.68,1-curve*c.lane);
+            // Steering assistance cannot rescue a corner after the tyres saturate.
+            if(human&&support>0)
+                support*=Min(1,Max(0,(1.04-Abs(guide)/Max(.01,maxYaw))*4));
             double free=1-Min(1,Abs(c.steer)*1.04);
             if(human){
                 // Countersteering always overrides guidance. Centre release damps
@@ -173,7 +179,7 @@ namespace Coast
                 double centering=Clamp(c.angle*4.1,maxYaw);
                 requested+=support*(guide*(.42+.58*free)-centering*free);
                 if(Abs(turn)<.02&&support>0){
-                    requested+=guide*(1-support)*.92;
+                    requested+=guide*(1-support)*.92*Min(1,support/.6);
                     if(Abs(c.lane)>6.1)requested-=support*Sign(c.lane)*Min(maxYaw*.72,(Abs(c.lane)-6.1)*.12);
                 }
             }else requested+=guide;
@@ -187,8 +193,17 @@ namespace Coast
             c.rotation=Route.Wrap(c.rotation+c.angularKick*dt);
             if(c.skidTime<=0)c.rotation=Follow(c.rotation,0,3.1,dt);
             double drag=.31+.0008*v*v+Abs(c.yawRate)*1.3+(slide?2.6:0);
-            if(Abs(c.lane)>7.45)drag+=4;
+            // The rough shoulder adds rolling resistance, progressively with wheel overlap.
+            double shoulder=Min(1,Max(0,(Abs(c.lane)-7.35)/.8));
+            drag+=shoulder*(3+.014*v*v);
+            // Sliding along a barrier costs speed while the car is loaded against it.
+            if(c.scrape>0&&Abs(c.lane)>7.8){
+                double load=Min(1,c.scrape/.12);
+                drag+=load*.038*v*v;
+                gas*=1-.75*load*Min(1,v/25);
+            }
             if(c.skidTime>0)drag+=9.5;
+            c.throttle=gas;
             double accel=gas*Min(9.2,258/Max(v,1))*(1+.047*kit)-drag-13.4*brake;
             c.speed=Max(0,Min(84,v+accel*dt));
             double heading=(before+c.angle)*.5;
@@ -202,7 +217,7 @@ namespace Coast
         void Rival(Driver c,int i,double dt)
         {
             double lane=(i-2)*4+Sin(c.distance*.012+i)*.8;
-            double target=Min(53-i*2,track.Limit(c.distance+6,11.7-i*.62));
+            double target=Min(53-i*2,track.Limit(c.distance+6,13.4-i*.48));
             foreach(Driver other in cars){
                 if(other==c||other.finish>0)continue;
                 double gap=other.distance-c.distance;
