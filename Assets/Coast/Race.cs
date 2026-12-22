@@ -118,7 +118,9 @@ namespace Coast
         public readonly double goal;
         public double time;
         public int place=1;
-        public bool assist=true, brakeHelp=true;
+        public bool assist, brakeHelp=true, progressiveButtons;
+        double buttonAge;
+        int buttonDirection;
         public double sensitivity=1, aid=.7;
         public int tune, difficulty=1;
         public double ReferenceSpeed(double distance)=>track.Pace(distance+4)*(1+.012*tune);
@@ -157,6 +159,18 @@ namespace Coast
             if(input<=0) return 0;
             return Sign(value)*Min(1,input*(.8+.2*input)*response);
         }
+        // Digital controls start responding on the first physics step, with room
+        // for a quick nudge before a long press reaches full lock.
+        double ButtonTurn(double input,double dt)
+        {
+            int direction=Abs(input)<.01?0:Sign(input);
+            if(direction!=buttonDirection){buttonDirection=direction;buttonAge=0;}
+            if(direction==0)return 0;
+            double t=Min(1,buttonAge/.18);
+            buttonAge+=dt;
+            return direction*(.32+.68*t*(2-t));
+        }
+
         public void Step(double dt,double turn,double gas,double brake,bool slide)
         {
             if(Player.finish>0)return;
@@ -173,7 +187,8 @@ namespace Coast
                         double correction=Max(0,Min(1,(c.speed-safe+.55)*.33));
                         brake=Max(correction,brake);
                     }
-                    Drive(c,dt,turn,gas,brake,slide,true);
+                    double manual=progressiveButtons?ButtonTurn(turn,dt):turn;
+                    Drive(c,dt,manual,gas,brake,slide,true);
                 }
                 else Rival(c,i,dt);
                 if(c.distance>=goal){
@@ -216,8 +231,10 @@ namespace Coast
             // Braking and cornering share grip. Mild trail braking leaves most of it available.
             double longitudinal=brake*.74;
             grip*=Sqrt(1-longitudinal*longitudinal);
-            double lateral=Min(grip,v*v*Tan(.53)/2.65);
-            double maxYaw=Min(1.5,lateral/Max(v,.1));
+            // Extra travel at parking/crawl speed does not change the high-speed tyre limit.
+            double slowLock=human?Min(1,Max(0,(12-v)/9)):0;
+            double lateral=Min(grip,v*v*Tan(.53+.22*slowLock)/2.65);
+            double maxYaw=Min(1.5+.35*slowLock,lateral/Max(v,.1));
             double roadYaw=curve*v/Max(.68,1-curve*c.lane);
             double requested=c.steer*maxYaw*response*(human?1.18:1);
             double guide=track.Curve(c.distance+v*.065)*v/Max(.68,1-curve*c.lane);

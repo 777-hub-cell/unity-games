@@ -33,7 +33,7 @@ public sealed class LaunchCheck : MonoBehaviour
     GUIStyle label;
     RaceType mode;
     int cameraMode,paint,tune,reward,credits;
-    bool assisted=true,muted,record;
+    bool muted,record;
     double steps;
     float countdown,yaw=-39,elevation=14,steering,gas,brake,lastTouch;
     bool sliding,orbiting;
@@ -62,7 +62,7 @@ public sealed class LaunchCheck : MonoBehaviour
         fade.wrapMode=TextureWrapMode.Clamp;fade.Apply();
         paint=Clamp(PlayerPrefs.GetInt("Paint"),0,palette.Length-1);
         credits=PlayerPrefs.GetInt("Credits"); tune=Clamp(PlayerPrefs.GetInt("Tune"),0,3);
-        muted=PlayerPrefs.GetInt("Mute")==1;assisted=PlayerPrefs.GetInt("Guide",1)==1;
+        muted=PlayerPrefs.GetInt("Mute")==1;
         LoadControls();course=new Route(); world=new Scenery(course);drivingLine=new DrivingLine(course);
         cars=new Vehicle[4];
         cars[0]=new Vehicle(new CarKit("Italia"),palette[paint]);
@@ -74,7 +74,7 @@ public sealed class LaunchCheck : MonoBehaviour
     void Save()
     {
         SaveControls();PlayerPrefs.SetInt("Paint",paint);PlayerPrefs.SetInt("Credits",credits);
-        PlayerPrefs.SetInt("Tune",tune);PlayerPrefs.SetInt("Guide",assisted?1:0);
+        PlayerPrefs.SetInt("Tune",tune);
         PlayerPrefs.SetInt("Mute",muted?1:0);PlayerPrefs.Save();
     }
     void Garage(){
@@ -87,7 +87,7 @@ public sealed class LaunchCheck : MonoBehaviour
     }
     void StartRace(){
         Save();
-        race=new Race(course,mode){assist=assisted,tune=tune};
+        race=new Race(course,mode){tune=tune};
         SetupDriving();view=View.Grid; countdown=3; steps=0;record=false;
         split=0;hasTrace=false;
         if(mode==RaceType.TimeTrial){
@@ -197,13 +197,13 @@ public sealed class LaunchCheck : MonoBehaviour
     readonly string[] layouts={"BUTTONS","JOYSTICK","TILT"};
     void LoadControls(){
         guideVisible=PlayerPrefs.GetInt("RacingLine",1)==1;
-        lookAhead=PlayerPrefs.GetInt("CornerView",1)==1;
+        lookAhead=PlayerPrefs.GetInt("CornerViewV5",0)==1;
         skill=Clamp(PlayerPrefs.GetInt("Opponents",1),0,2);
         scheme=(Scheme)Clamp(PlayerPrefs.GetInt("Scheme"),0,2);
         if(scheme==Scheme.Tilt&&!SystemInfo.supportsAccelerometer)scheme=Scheme.Buttons;
         cameraMode=Clamp(PlayerPrefs.GetInt("View03"),0,3);
         response=Clamp(PlayerPrefs.GetFloat("Response",1),.65f,1.5f);
-        guideSize=Clamp01(PlayerPrefs.GetFloat("Stability",assisted?.7f:0));
+        guideSize=Clamp01(PlayerPrefs.GetFloat("RoadFollowV5",0));
         padScale=Clamp(PlayerPrefs.GetFloat("PadSize",1),.8f,1.25f);
         inset=Clamp(PlayerPrefs.GetFloat("Inset",24),4,110);
         lift=Clamp(PlayerPrefs.GetFloat("Lift",30),4,120);
@@ -218,23 +218,23 @@ public sealed class LaunchCheck : MonoBehaviour
     }
     void SaveControls(){
         PlayerPrefs.SetInt("RacingLine",guideVisible?1:0);
-        PlayerPrefs.SetInt("CornerView",lookAhead?1:0);
+        PlayerPrefs.SetInt("CornerViewV5",lookAhead?1:0);
         PlayerPrefs.SetInt("Opponents",skill);
         PlayerPrefs.SetInt("Scheme",(int)scheme);PlayerPrefs.SetInt("View03",cameraMode);
-        PlayerPrefs.SetFloat("Response",response);PlayerPrefs.SetFloat("Stability",guideSize);
+        PlayerPrefs.SetFloat("Response",response);PlayerPrefs.SetFloat("RoadFollowV5",guideSize);
         PlayerPrefs.SetFloat("PadSize",padScale);PlayerPrefs.SetFloat("Inset",inset);PlayerPrefs.SetFloat("Lift",lift);
         PlayerPrefs.SetInt("Cruise",autoGas?1:0);PlayerPrefs.SetInt("BrakeAid",brakingAid?1:0);
         PlayerPrefs.SetInt("Invert",flipTilt?1:0);PlayerPrefs.SetFloat("Level",neutral);
     }
     void SetupDriving(){
         race.assist=guideSize>0;race.aid=guideSize;race.sensitivity=response;race.brakeHelp=brakingAid;
-        race.difficulty=skill;arrowId=stickId=-1;steering=0;lastCamera=-1;lookingBack=false;
+        race.difficulty=skill;race.progressiveButtons=scheme==Scheme.Buttons;arrowId=stickId=-1;steering=0;lastCamera=-1;lookingBack=false;
     }
     void Settings(){
         returnView=view;view=View.Options;stickId=-1;
     }
     void ApplyOptions(){
-        view=returnView;assisted=guideSize>0;SetupDriving();Save();
+        view=returnView;SetupDriving();Save();
     }
     void CameraNext(){
         cameraMode=(cameraMode+1)%4;
@@ -384,7 +384,7 @@ public sealed class LaunchCheck : MonoBehaviour
                 &&(i!=2||SystemInfo.supportsAccelerometer))scheme=(Scheme)i;
         }
         Adjust(x,213,"SENSITIVITY",ref response,.65f,1.5f,.05f);
-        Adjust(x,290,"STEERING ASSIST",ref guideSize,0,1,.1f);
+        Adjust(x,290,"ROAD FOLLOWING",ref guideSize,0,1,.1f);
         Adjust(b,213,"BUTTON SIZE",ref padScale,.8f,1.25f,.05f);
         Adjust(b,290,"SIDE INSET",ref inset,4,110,10,false);
         Adjust(b,367,"RAISE CONTROLS",ref lift,4,120,10,false);

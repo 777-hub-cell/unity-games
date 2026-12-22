@@ -11,7 +11,7 @@ public class RaceChecks
     {
         var road=new Route();
         Assert.Less((road.At(0)-road.At(road.length)).Length,.001);
-        var race=new Race(road,mode);
+        var race=new Race(road,mode){assist=true};
         for(int j=0;j<60*180&&race.Player.finish==0;j++){
             var p=race.Player;
             var safe=road.Limit(p.distance+5,10.7);
@@ -59,7 +59,7 @@ public class RaceChecks
     [TestCase(1)]
     public void ChangeLaneAtNinetyKmh(int sign)
     {
-        var race=new Race(new Route(),RaceType.TimeTrial);
+        var race=new Race(new Route(),RaceType.TimeTrial){assist=true};
         race.Player.speed=25;
         for(int i=0;i<60;i++)race.Step(1d/60,i<24?sign:0,0,0,false);
         Assert.Greater(sign*race.Player.lane,2.5);
@@ -134,6 +134,33 @@ public class RaceChecks
         for(int i=0;i<5;i++)r.Step(1d/60,-1,0,0,false);
         Assert.Less(r.Player.yawRate,0);
         for(int i=0;i<12;i++)r.Step(1d/60,0,0,0,false);
+        Assert.Less(System.Math.Abs(r.Player.steer),.01);
+    }
+    [Test] public void ManualSteeringDoesNotFollowBends()
+    {
+        var race=new Race(new Route(),RaceType.TimeTrial){brakeHelp=false};
+        int bend=0;
+        for(int i=1;i<race.track.length;i++)
+            if(System.Math.Abs(race.track.Curve(i))>System.Math.Abs(race.track.Curve(bend)))bend=i;
+        race.Player.distance=bend;
+        race.Player.speed=16;
+        Assert.Greater(System.Math.Abs(race.track.Curve(bend)),.006);
+        for(int i=0;i<10;i++)race.Step(1d/60,0,0,0,false);
+        Assert.AreEqual(0,race.Player.yawRate,.000001);
+        Assert.Greater(System.Math.Abs(race.Player.angle),.002);
+    }
+    [TestCase(-1)]
+    [TestCase(1)]
+    public void ButtonsNudgeImmediatelyAndHoldAddsLock(int direction)
+    {
+        var r=new Race(new Route(),RaceType.TimeTrial){progressiveButtons=true,brakeHelp=false};
+        r.Player.speed=12;
+        r.Step(1d/60,direction,0,0,false);
+        Assert.That(direction*r.Player.yawRate,Is.InRange(.01d,.20d));
+        for(int i=0;i<14;i++)r.Step(1d/60,direction,0,0,false);
+        Assert.Greater(direction*r.Player.steer,.95);
+        Assert.Greater(direction*r.Player.yawRate,.75);
+        for(int i=0;i<14;i++)r.Step(1d/60,0,0,0,false);
         Assert.Less(System.Math.Abs(r.Player.steer),.01);
     }
     [Test] public void DraftOnlyInWakeAcrossTheLapLine()
