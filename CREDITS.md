@@ -25,3 +25,9 @@ Poly Haven, [CC0](https://polyhaven.com/license). Tone-mapped or resized for use
 ## Coast scenery, version 0.3
 
 [Island tree 01](https://polyhaven.com/a/island_tree_01), [Island tree 02](https://polyhaven.com/a/island_tree_02) and [Tree small 02](https://polyhaven.com/a/tree_small_02) were rendered in Blender for a crossed foliage atlas. [White stucco](https://polyhaven.com/a/white_stucco) and [Clay roof tiles](https://polyhaven.com/a/clay_roof_tiles) are resized surface textures. All five sources are from Poly Haven under CC0.
+
+The optional Wheel Trial uses steering fade, coast braking, and anti-roll
+code adapted from [Modular Car Controller by Adrian Ilisescu](https://github.com/ilisescu03/Unity---Car-Controller/tree/37b22bbfcad62c9292de008a3355341422ccf556).
+The port uses Apex touch inputs and a rear-wheel-drive setup. Upstream code is
+under MIT; the complete notice is in Assets/Resources/Ilisescu-MIT.txt.
+No upstream demo models or sounds are included.

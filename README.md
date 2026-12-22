@@ -20,3 +20,14 @@ Open the root in Unity 6000.7 with Android Build Support, SDK, NDK and OpenJDK. 
 The route is a 1.75 km closed spline. Drivers share a planar grip model with contact impulses, impact yaw and tangential rail sliding. Pitch and roll are visual. The original V8 sound blends coast and throttle tones, with distinct shift, road, tyre and contact sounds. The landscape and villas use procedural geometry, crossed foliage and directional shadows. Reflections use a fixed environment map. Phone rendering will differ from a path-traced Blender studio render.
 
 See [CREDITS.md](CREDITS.md) for the car, environment maps, font and terms.
+
+## Wheel Trial (0.6 comparison build)
+
+This build installs separately from 0.5.0. From the garage select **Time
+Trial**, then toggle **Handling / Wheel Trial** or **Handling / Original**.
+The trial uses four physical wheel colliders, rear-wheel drive, brake bias,
+anti-roll and simulated barrier contact. It uses the same Ferrari, coastal
+road, camera mounts, touch layout and engine audio; no automatic corner
+steering or braking is applied in Wheel Trial. The legacy controller stays
+available and is still used for Circuit/Sprint. Trial records are separate
+from the legacy records, and no demo media is distributed.

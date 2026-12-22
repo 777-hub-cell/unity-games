@@ -25,6 +25,8 @@ public sealed class LaunchCheck : MonoBehaviour
     float lensSpeed;
     Rect Rear=>new Rect(width-275,101,251,58);
     Race race;
+    WheelTrial wheelTrial;
+    bool useWheels = true;
     Route course;
     Vehicle[] cars;
     EngineSound engine;
@@ -47,7 +49,8 @@ public sealed class LaunchCheck : MonoBehaviour
     readonly string[] names={"CIRCUIT","SPRINT","TIME TRIAL"};
     readonly string[] descriptions={"2 LAPS    /    3.50 KM","POINT TO POINT    /    1.10 KM","SOLO    /    1.75 KM"};
     readonly string[] views={"BUMPER","CHASE","COCKPIT","WIDE"};
-    string BestKey=>"Best"+(int)mode;
+    string BestKey=>(wheelTrial==null?"Best":"WheelBest")+(int)mode;
+    string TraceKey=>wheelTrial==null?"Trace":"WheelTrace";
     void Awake()
     {
         Application.targetFrameRate=60;
@@ -63,6 +66,7 @@ public sealed class LaunchCheck : MonoBehaviour
         paint=Clamp(PlayerPrefs.GetInt("Paint"),0,palette.Length-1);
         credits=PlayerPrefs.GetInt("Credits"); tune=Clamp(PlayerPrefs.GetInt("Tune"),0,3);
         muted=PlayerPrefs.GetInt("Mute")==1;
+        useWheels=PlayerPrefs.GetInt("WheelTrial",1)==1; mode=RaceType.TimeTrial;
         LoadControls();course=new Route(); world=new Scenery(course);drivingLine=new DrivingLine(course);
         cars=new Vehicle[4];
         cars[0]=new Vehicle(new CarKit("Italia"),palette[paint]);
@@ -73,11 +77,14 @@ public sealed class LaunchCheck : MonoBehaviour
     }
     void Save()
     {
-        SaveControls();PlayerPrefs.SetInt("Paint",paint);PlayerPrefs.SetInt("Credits",credits);
+        SaveControls();PlayerPrefs.SetInt("WheelTrial",useWheels?1:0);PlayerPrefs.SetInt("Paint",paint);PlayerPrefs.SetInt("Credits",credits);
         PlayerPrefs.SetInt("Tune",tune);
         PlayerPrefs.SetInt("Mute",muted?1:0);PlayerPrefs.Save();
     }
+    void ReleaseTrial(){wheelTrial?.Dispose();wheelTrial=null;}
+    void OnDestroy(){ReleaseTrial();}
     void Garage(){
+        ReleaseTrial();
         view=View.Garage;race=new Race(course,RaceType.TimeTrial);
         race.Player.distance=66;
         orbiting=false; lastTouch=Time.unscaledTime+2;
@@ -87,13 +94,15 @@ public sealed class LaunchCheck : MonoBehaviour
     }
     void StartRace(){
         Save();
+        ReleaseTrial();
         race=new Race(course,mode){tune=tune};
+        if(useWheels&&mode==RaceType.TimeTrial)wheelTrial=new WheelTrial(course,tune);
         SetupDriving();view=View.Grid; countdown=3; steps=0;record=false;
         split=0;hasTrace=false;
         if(mode==RaceType.TimeTrial){
             float best=PlayerPrefs.GetFloat(BestKey);
-            hasTrace=best>0&&PlayerPrefs.GetFloat("Trace100")==best;
-            if(hasTrace)for(int i=1;i<=Splits;i++)bestSplits[i]=PlayerPrefs.GetFloat("Trace"+i);
+            hasTrace=best>0&&PlayerPrefs.GetFloat(TraceKey+"100")==best;
+            if(hasTrace)for(int i=1;i<=Splits;i++)bestSplits[i]=PlayerPrefs.GetFloat(TraceKey+i);
         }
         world.sprintGate.SetActive(mode==RaceType.Sprint);
         for(int i=0;i<4;i++){
@@ -111,7 +120,7 @@ public sealed class LaunchCheck : MonoBehaviour
             PlayerPrefs.SetFloat(BestKey,(float)race.Player.finish);
             if(mode==RaceType.TimeTrial){
                 splits[Splits]=(float)race.Player.finish;
-                for(int i=1;i<=Splits;i++)PlayerPrefs.SetFloat("Trace"+i,splits[i]);
+                for(int i=1;i<=Splits;i++)PlayerPrefs.SetFloat(TraceKey+i,splits[i]);
             }
         }
         Save();
@@ -157,7 +166,16 @@ public sealed class LaunchCheck : MonoBehaviour
                 const double dt=1.0/60;
                 while(steps>=dt){
                     double old=race.Player.distance;
-                    race.Step(dt,steering,gas,brake,sliding);steps-=dt;
+                    if(wheelTrial==null)race.Step(dt,steering,gas,brake,sliding);
+                    else
+                    {
+                        wheelTrial.Step(race.Player,steering,gas,brake,sliding,scheme==Scheme.Buttons,response);
+                        race.time+=dt;
+                        double now=race.Player.distance;
+                        if(now>=race.goal && now>old)
+                            race.Player.finish=race.time-dt*(now-race.goal)/(now-old);
+                    }
+                    steps-=dt;
                     if(mode==RaceType.TimeTrial&&split<Splits){
                         double now=race.Player.distance;
                         double gate=(split+1)*race.goal/Splits;
@@ -312,7 +330,7 @@ public sealed class LaunchCheck : MonoBehaviour
         float road=(float)course.Heading(c.distance)*Rad2Deg;
         float body=road+(float)(c.angle+c.slip+c.rotation)*Rad2Deg;
         float target=body-(float)c.slip*(bumper?.68f:.3f)*Rad2Deg;
-        if(lookAhead&&!cockpit&&c.skidTime<=0){
+        if(wheelTrial==null&&lookAhead&&!cockpit&&c.skidTime<=0){
             float upcoming=(float)course.Heading(c.distance+8+c.speed*.52)*Rad2Deg;
             target+=Clamp(DeltaAngle(road,upcoming)*.34f,-7,7)*Clamp01((float)c.speed/18);
         }
@@ -477,7 +495,10 @@ public sealed class LaunchCheck : MonoBehaviour
             credits-=cost;tune++;Save();
         }
         if(Button(new Rect(48,436,274,53),"VIEW    /    "+views[cameraMode],false,22))CameraNext();
-        Text(new Rect(362,518,width-380,44),"DRAG TO ROTATE",19,milk);
+        Text(new Rect(362,505,width-380,34),"DRAG TO ROTATE",19,milk);
+        if(mode==RaceType.TimeTrial){
+            if(Button(new Rect(width-345,529,317,44),useWheels?"HANDLING  /  WHEEL TRIAL":"HANDLING  /  ORIGINAL",useWheels,20)){useWheels=!useWheels;Save();}
+        }else Text(new Rect(width-345,529,317,44),"WHEEL TRIAL IN TIME TRIAL",18,fog);
         float w=(width-380)/3;
         for(int i=0;i<3;i++){
             Rect r=new Rect(27+i*w,581,w-10,107);
@@ -492,8 +513,8 @@ public sealed class LaunchCheck : MonoBehaviour
         Box(new Rect(-200,-200,width+400,H+400),ink);
         string[] lines={"458 Italia by vicent091036    /    CC BY 4.0","Adapted geometry, materials and moving wheels via the three.js example.",
             "Poly Haven    /    CC0 panoramas and ground textures","Barlow Condensed by Jeremy Tribby    /    SIL OFL 1.1",
-            "Independent prototype. No manufacturer endorsement."};
-        Text(new Rect(0,83,width,84),"APEX COAST    /    0.4",52,milk);
+            "Wheel physics adapted from Adrian Ilisescu (MIT).","Independent prototype. No manufacturer endorsement."};
+        Text(new Rect(0,83,width,84),"APEX COAST    /    0.6 TEST",52,milk);
         for(int i=0;i<lines.Length;i++) Text(new Rect(0,185+50*i,width,50),lines[i],27,fog);
         if(Button(new Rect(width*.5f-320,477,302,63),"MODEL SOURCE"))Application.OpenURL("https://threejs.org/examples/webgl_materials_car.html");
         if(Button(new Rect(width*.5f+18,477,302,63),"CC BY 4.0"))Application.OpenURL("https://creativecommons.org/licenses/by/4.0/");

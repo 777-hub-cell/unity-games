@@ -16,6 +16,6 @@ public class BuildChecks
     {
         Assert.AreEqual(AndroidArchitecture.ARM64, PlayerSettings.Android.targetArchitectures);
         Assert.AreEqual(ScriptingImplementation.IL2CPP, PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android));
-        Assert.AreEqual("com.hubcell777.unitygames", PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android));
+        Assert.AreEqual("com.hubcell777.apexcoast.wheeltrial", PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android));
     }
 }
