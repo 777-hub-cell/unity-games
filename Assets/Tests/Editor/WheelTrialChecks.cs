@@ -1,6 +1,8 @@
+using System.Collections;
 using Coast;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using static UnityEngine.Mathf;
 
 public sealed class WheelTrialChecks
@@ -18,6 +20,22 @@ public sealed class WheelTrialChecks
         Assert.Greater(WheelTrial.SteeringLimit(2),WheelTrial.SteeringLimit(25));
         Assert.That(WheelTrial.SteeringLimit(52),Is.InRange(6f,10f));
     }
+}
+
+// Keep the checks in the cloud build’s Editor test suite, but enter Play Mode
+// for each real local-physics scene. The teardown also runs on assertion failure.
+public sealed class WheelTrialRuntimeChecks
+{
+    [UnitySetUp] public IEnumerator EnterSimulation()
+    {
+        yield return new EnterPlayMode();
+    }
+
+    [UnityTearDown] public IEnumerator ExitSimulation()
+    {
+        if (Application.isPlaying) yield return new ExitPlayMode();
+    }
+
     [Test] public void WheelCollidersDriveAndBrakeOnTheCoastalTrack()
     {
         var route=new Route();
