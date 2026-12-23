@@ -1,0 +1,33 @@
+name: Publish Apex Coast Open Roads 0.1.1 APK
+on:
+  push:
+    branches: ['release/apex-open-roads-0.1.1']
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/release/apex-open-roads-0.1.1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Assemble and verify the already signed Android package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(find apk-parts -type f -name '*.part' | wc -l)" = 79
+          cat apk-parts/*.part > Apex-Coast-Open-Roads-0.1.1.apk
+          test "$(wc -c < Apex-Coast-Open-Roads-0.1.1.apk)" = 41316308
+          echo 'b4de93a89227b0534402d3aef7104d7afd7830aa3238d5b1a9eec198e4b8e0a8  Apex-Coast-Open-Roads-0.1.1.apk' | sha256sum -c -
+          unzip -tq Apex-Coast-Open-Roads-0.1.1.apk
+      - name: Publish precisely the verified APK as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create 'apex-open-roads-v0.1.1' 'Apex-Coast-Open-Roads-0.1.1.apk' --repo '777-hub-cell/unity-games' --target "$GITHUB_SHA" --title 'Apex Coast: Open Roads 0.1.1 (Godot Android test)' --notes-file RELEASE-NOTES.md --prerelease --latest=false

@@ -1,0 +1,164 @@
+
+--- assets/ITALIA-CREDIT.txt ---
+CAR MODEL — CREATIVE COMMONS ATTRIBUTION
+
+Ferrari 458 Italia, original model by vicent091036.
+Original source: https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6
+Three.js example: https://threejs.org/examples/webgl_materials_car.html
+Three.js media license record: https://github.com/mrdoob/three.js/issues/23089
+Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+This GLB is an independent adaptation of the model, derived from Apex Coast's existing
+packed mesh at https://github.com/777-hub-cell/unity-games/tree/df12fd89f66ce5b231b4893134ed732e973c3b81
+(Assets/Resources/Italia.bytes). The prior conversion removed duplicate faces,
+simplified geometry, baked vertex ambient occlusion, assigned materials and separated
+moving wheels. This revision unpacked the quantized geometry, converted the coordinate
+system, grouped surfaces by physically based materials, recolored the car, and preserved
+independent moving wheel pivots. The color and materials are not the original artist's.
+This is not an official Ferrari product; no manufacturer endorsement is implied.
+The Creative Commons license applies to the model and does not grant branding rights.
+
+--- assets/audio/AUDIO_CREDITS.md ---
+# Apex Coast preview audio provenance
+
+All audio files in this directory are lawful, offline, royalty-free CC0 1.0
+recordings/recorded effects. Credits are retained voluntarily. License:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+| Packaged file(s) | Original recording and creator | License and source | Local edit |
+|---|---|---|---|
+| `engine_idle.wav` | AC Cobra Engine, Joseph SARDIN (BigSoundBank #534) | CC0, [listing](https://bigsoundbank.com/ac-cobra-engine-s0534.html), [public audio](https://bigsoundbank.com/UPLOAD/mp3/0534.mp3?v=d) | Decoded mono MP3, sampled steady engine 13.55–16.70 s, bandpass cleanup and 0.13 s circular seam crossfade, peak normalized -5 dBFS |
+| `engine_load.wav` | Acceleration Aston Martin, Joseph SARDIN (BigSoundBank #600) | CC0, [listing](https://bigsoundbank.com/acceleration-aston-martin-s0600.html), [public audio](https://bigsoundbank.com/UPLOAD/mp3/0600.mp3?v=d) | Decoded MP3; 1.50–2.10 s of acceleration, compensated the rev sweep using smooth dominant-frequency tracking and resampling to approximately 200 Hz; bounded amplitude smoothing, bandpass cleanup, 0.05 s circular seam crossfade, peak normalized -5 dBFS |
+| `tire_skid.wav` | Screeching Tires #4, Dorian CLAIR (BigSoundBank #2371) | CC0, [listing](https://bigsoundbank.com/screeching-tires-4-s2371.html), [public audio](https://bigsoundbank.com/UPLOAD/mp3/2371.mp3?v=d) | Decoded MP3; 4.82–6.09 s sustained tire squeal, low-frequency engine rumble reduced, 0.13 s circular seam crossfade, peak normalized -7 dBFS |
+| `footstep.wav`, `footstep_1.wav`–`footstep_4.wav` | Footsteps, Shoe on Concrete, Joseph SARDIN (BigSoundBank #514) | CC0, [listing](https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html), [public audio](https://bigsoundbank.com/UPLOAD/mp3/0514.mp3?v=d) | Decoded MP3; isolated five distinct strikes centered approximately 1.838, 2.538, 3.244, 4.668, 5.381 s; low cut, endpoint fades, peak normalized -6 dBFS |
+| `impact.wav` | Impact Metal Heavy 001, Kenney — Impact Sounds | CC0, [creator pack](https://kenney.nl/assets/impact-sounds), [CC0 mirror listing](https://cc0-sounds.exi.software/download/kenney_impactsounds/), [explicit source license listing](https://instrictlogic.com/AssetLibrary/sounds/banks/material-impacts-footsteps-kenney-2362a2f7/) | Original Kenney effect from public CC0 Sounds mirror, decoded OGG Vorbis, bandlimited low cut, 2 ms attack, 35 ms release, -3 dB gain |
+
+The engine is a temporary composite of two real sports-car recordings: AC
+Cobra and Aston Martin. This is NOT a recording of a Ferrari 458 Italia and
+is not advertised as authenticated Ferrari audio. No downloaded game files,
+YouTube audio, copyrighted unlicensed materials, or synthesized engine audio
+were used. The recordings were obtained from the creator's public audio files
+where the corresponding page explicitly grants download, modification and
+redistribution under CC0. The original public MP3 assets are lossy; we decoded
+them to PCM for seamless engine looping. The source site identifies Dorian
+CLAIR as the tire recording's author.
+
+Runtime guidance: all 44.1 kHz mono, signed PCM16 WAV. Set engine/skid to
+AudioStreamWAV LOOP_FORWARD with explicit loop points 0 and frame count.
+One-shots (footsteps and metal impact) do not loop. Randomly select one
+footstep per stride; pitch jitter 0.95–1.05, avoid triggering while stationary.
+Crossfade engine idle to load by RPM/throttle with equal-power gains, keeping
+playback speeds smooth; base load pitch approximately 0.85–1.8 and idle about
+0.85–1.2. Control tire sound with measured slip only; fade it to silence when
+grip returns. This package intentionally does not need network access.
+
+## Validation
+
+- FFprobe decoded all nine exported files as PCM S16LE, mono, 44,100 Hz.
+- Sample peaks: engine clips −5 dBFS; tire loop −7 dBFS; footsteps
+  −6 dBFS; metal impact source gain reduced 3 dB.
+- First/last PCM sample difference on looping assets: engine idle 96,
+  engine load 145, tire 69 (full-scale 32767; each seam difference <0.5%).
+- Godot 4.8 headless isolated QA project imported all nine WAVs, loaded
+  each AudioStreamWAV, validated sample rate/channel count and duration,
+  set loop endpoints using round(stream.get_length() * stream.mix_rate)
+  for the three loops, and successfully invoked/stopped real AudioStreamPlayer
+  playback on each. No runtime errors in final QA pass.
+- This verifies import and playback API, not actual audio output on Android
+  hardware or subjective sound quality. Default Godot WAV compression can
+  change stream.data size, so never derive loop sample count from byte length
+  unless the import mode explicitly preserves PCM.
+
+### Coastal ambience
+
+`coast_ambience.wav` — Sea Waves with Tern Calls, DenisChardonnet,
+BigSoundBank #267. CC0 1.0.
+[Creator listing](https://bigsoundbank.com/mer-vagues-moyennes-et-mouettes-s0267.html)
+and [public audio file](https://bigsoundbank.com/UPLOAD/mp3/0267.mp3?v=d).
+A genuine stereo coastal field recording without background music or voices
+according to the listing. Extracted 11.5–30.5 s, gentle bandpass,
+0.6-second circular overlap, peak −10 dBFS. The resulting 18.4-second stereo
+loop is 44.1 kHz PCM16, and is the exception to the mono/duration notes above.
+Use an AudioStreamPlayer at subtle level (for example −24 to −18 dB volume)
+while outdoors; stop or lower it in menus. Godot may compress it at import.
+
+The subsequent Godot 4.8 headless QA pass including this stereo ambience
+loaded, invoked and stopped AudioStreamPlayer on all **ten** assets without
+runtime errors. The stereo loop's first/last sample difference was 294 and
+193 (left and right; <0.9% of PCM full scale). This verifies software
+playback calls; listening on the actual phone is still unverified.
+
+--- assets/character/CHARACTER-CREDITS.txt ---
+Pedestrian model and all three animation clips adapted from Microsoft Rocketbox Avatar Library.
+https://github.com/microsoft/Microsoft-Rocketbox
+License: MIT. Full notice accompanies this file (MICROSOFT-ROCKETBOX-MIT.txt).
+Original avatar:
+https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Male_Adult_04
+Original rig / motion sources:
+https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Animations
+  all_animations_max_motextr_static/m_idle_breathe_01.max.fbx
+  all_animations_max_motextr_xy/m_walk_neutral.max.fbx
+  all_animations_max_motextr_xy/m_run_neutral.max.fbx
+
+Adaptations: FBX -> glTF conversion; base-color and alpha textures downsampled to
+1024px, rest-pose-preserving retargeting of the compatible skeleton animation
+clips, horizontal root motion removed, model oriented facing local -Z.
+Included clips Idle, Walk, Run; 30fps source. Source actions are intended to be
+looped by the host. Model nominal height 1.87m; feet near Y=0.
+
+Original avatar creation: Rocketbox (Markus Wojcik); Microsoft Research
+avatar library contributors. This is an independent adaptation.
+
+--- assets/character/MICROSOFT-ROCKETBOX-MIT.txt ---
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- assets/environment/ENVIRONMENT-CREDITS.txt ---
+APEX COAST / ENVIRONMENT SOURCE NOTES
+
+All original imagery below comes from Apex Coast's Unity preview v0.6.0,
+commit df12fd89f66ce5b231b4893134ed732e973c3b81:
+https://github.com/777-hub-cell/unity-games/tree/df12fd89f66ce5b231b4893134ed732e973c3b81
+The assets were authored by Poly Haven and released under CC0:
+https://polyhaven.com/license / https://creativecommons.org/publicdomain/zero/1.0/
+
+tarmac.jpg — Asphalt 02: https://polyhaven.com/a/asphalt_02
+grass.jpg — Aerial Grass Rock: https://polyhaven.com/a/aerial_grass_rock
+rock.jpg — Rock Face 03: https://polyhaven.com/a/rock_face_03
+stucco.jpg — White Stucco: https://polyhaven.com/a/white_stucco
+tiles.jpg — Clay Roof Tiles: https://polyhaven.com/a/clay_roof_tiles
+sunset.jpg — Kloppenheim 06 Pure Sky: https://polyhaven.com/a/kloppenheim_06_puresky
+coat.jpg — Venice Sunset: https://polyhaven.com/a/venice_sunset
+canopy.png — originally rendered three CC0 trees by Poly Haven as a foliage atlas:
+  Island Tree 01: https://polyhaven.com/a/island_tree_01
+  Island Tree 02: https://polyhaven.com/a/island_tree_02
+  Tree Small 02: https://polyhaven.com/a/tree_small_02
+tree_1.png, tree_2.png, tree_3.png — left, center and right canopy panels respectively,
+trimmed to the alpha silhouette bottom for easier rooted placement.
+
+The JPG files and original PNG were byte-for-byte copied from Unity's TextAsset
+resources into image files. The original adaptation tone-mapped/resized textures
+and rendered the tree atlas in Blender. Only the split tree images are new crops.
+No commercial game assets or unlicensed imagery included.
+
+tarmac_soft.jpg is a derivative of the CC0 tarmac.jpg (mild low-pass filtering and reduced contrast for anti-aliasing at distance).
